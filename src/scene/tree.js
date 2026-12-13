@@ -325,7 +325,11 @@ function buildTree(scene, Q, rng) {
 }
 
 /* ---------- 彩球挂饰 ---------- */
+const baubleTexCache = new Map();
 function baubleTexture(kind, base) {
+  const key = kind + "|" + base;
+  const hit = baubleTexCache.get(key);
+  if (hit) return hit;
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
   const ctx = c.getContext("2d");
@@ -365,12 +369,16 @@ function baubleTexture(kind, base) {
   ctx.fillRect(0, 0, 256, 256);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  baubleTexCache.set(key, t);
   return t;
 }
 
 function buildBaubles(scene, Q, rng, tierData) {
   const colors = ["#d8453f", "#e6b84c", "#f2f2f0", "#5b8ad6", "#e88aab", "#c9b6f0"];
   const metals = ["#e6b84c", "#dfe3ea"];
+  // 吊环/吊线共用材质，避免每个球各建一份
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xd9a94e, metalness: 0.85, roughness: 0.3 });
+  const strMat = new THREE.MeshStandardMaterial({ color: 0xb0452f, roughness: 0.9 });
   const group = new THREE.Group();
   for (let i = 0; i < Q.baubles; i++) {
     const tier = tierData[1 + Math.floor(rng() * (tierData.length - 1))];
@@ -391,19 +399,19 @@ function buildBaubles(scene, Q, rng, tierData) {
       clearcoat: 1,
       clearcoatRoughness: 0.12,
     });
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(rad, 22, 18), mat);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(rad, 18, 13), mat);
     ball.position.set(Math.cos(ang) * r, y - rad, Math.sin(ang) * r);
     ball.castShadow = Q.shadows;
 
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(rad * 0.32, rad * 0.36, rad * 0.35, 10),
-      new THREE.MeshStandardMaterial({ color: 0xd9a94e, metalness: 0.85, roughness: 0.3 })
+      new THREE.CylinderGeometry(rad * 0.32, rad * 0.36, rad * 0.35, 8),
+      capMat
     );
     cap.position.copy(ball.position).y += rad + rad * 0.12;
     const strLen = rad * 0.9;
     const str = new THREE.Mesh(
       new THREE.CylinderGeometry(0.006, 0.006, strLen, 5),
-      new THREE.MeshStandardMaterial({ color: 0xb0452f, roughness: 0.9 })
+      strMat
     );
     str.position.copy(cap.position).y += strLen / 2;
     group.add(ball, cap, str);

@@ -11,6 +11,7 @@ import { createTree, makeMiniTree } from "./scene/tree.js";
 import { CardSystem } from "./scene/cards.js";
 import { initUI, toast, openDetail } from "./ui.js";
 import { api } from "./api.js";
+import { drawPoster } from "./poster.js";
 import { DEFAULT_NAME } from "./data.js";
 
 const $ = (s) => document.querySelector(s);
@@ -78,6 +79,7 @@ const ui = initUI({
         try {
           app.cards.addBlessing(r.item);
           app.items.push(r.item);
+          blessingCount = app.items.length;
           focusCardByItem(r.item);
         } catch (e) {
           console.warn("3D 挂卡异常（祝福已保存，刷新后可见）:", e);
@@ -96,8 +98,11 @@ const ui = initUI({
 /* ---------- 群岛数据（地图与 3D 小树共用） ---------- */
 const islands = [];        // 所有公开的子树（别人的圣诞树）
 let currentTitle = null;   // 当前这棵树的名字：地图里标"你在这里"
+let currentOwner = null;   // 当前这棵树的主人：海报上用
 let mainTreeName = null;   // 主圣诞树的名字：子树页面上可以回主树
 let syncScene = null;      // boot 里注册：岛数据变化时同步 3D 小树
+let capturePosterShot = null; // boot 里注册：拍一张真实 3D 树给海报
+let blessingCount = 0;     // 树上的祝福数：海报上显示
 
 function loadIslands() {
   return api.islands()
@@ -138,6 +143,37 @@ $("#btnMap").addEventListener("click", async () => {
   }
   ui.openMap(mapPayload());
   loadIslands().then(() => ui.openMap(mapPayload())); // 后台刷新一次，刚批准的树也能出现
+});
+
+/* ---------- 宣传海报 ---------- */
+let posterBusy = false;
+$("#btnPoster").addEventListener("click", async () => {
+  if (posterBusy) return;
+  posterBusy = true;
+  const btn = $("#btnPoster");
+  btn.disabled = true;
+  try {
+    if (treeSlug && !currentTitle) {
+      const c = await api.get(apiBase + "/config");
+      if (c && (c.title || c.name)) { currentTitle = c.title || c.name; currentOwner = c.owner || currentOwner; }
+    }
+    const shot = capturePosterShot ? capturePosterShot() : null;
+    const name = (currentOwner || currentTitle || DEFAULT_NAME).replace(/\s*的圣诞树$/, "");
+    await drawPoster($("#posterCanvas"), {
+      treeImage: shot,
+      name: name || "我",
+      title: currentTitle || DEFAULT_NAME,
+      url: location.origin + (treeSlug ? "/t/" + treeSlug : "/"),
+      blessings: blessingCount,
+    });
+    ui.openPoster();
+  } catch (e) {
+    console.warn("海报生成失败:", e);
+    toast("海报没生成出来，再试一次吧 🙈");
+  } finally {
+    posterBusy = false;
+    btn.disabled = false;
+  }
 });
 
 if (!mode) {
@@ -183,6 +219,9 @@ async function boot(modeName) {
   });
   renderer.setPixelRatio(Q.pixelRatio);
   renderer.setSize(innerWidth, innerHeight);
+  // 自适应分辨率上限：能跑到 2x 就比原来的固定 1.75 更清晰，跑不动会自动降
+  const dprCap = Math.min(window.devicePixelRatio || 1, 2);
+  let curPR = Math.min(Q.pixelRatio, dprCap);
   // 软件渲染检测（SwiftShader/llvmpipe）：跳过重量级特性，避免 HalfFloat/postfx 假死
   let _glRenderer = "";
   function isSoftwareGL() {
@@ -197,10 +236,12 @@ async function boot(modeName) {
   window.__glInfo = { renderer: _glRenderer, softGL };
   if (softGL) {
     renderer.setPixelRatio(1);
+    curPR = 1;
     Q.msaa = 0;
     Q.shadows = false;
     Q.bloom = false; // UnrealBloomPass 内部 HalfFloat 目标在软件渲染下会永久假死
   }
+
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = Q.toneMapping === "agx" ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
@@ -208,6 +249,9 @@ async function boot(modeName) {
   if (Q.shadows) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 树和挂饰变化很慢：阴影隔帧更新，画质不变但省一半阴影开销
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
   }
 
   const scene = new THREE.Scene();
@@ -265,6 +309,8 @@ async function boot(modeName) {
   nightTex.colorSpace = THREE.SRGBColorSpace;
   scene.environment = pmrem.fromEquirectangular(nightTex).texture;
   scene.environmentIntensity = Q.envInt;
+  pmrem.dispose();      // 环境贴图烘好后释放 PMREM 的临时资源
+  nightTex.dispose();
 
   // 灯光
   const hemi = new THREE.HemisphereLight(0x8fa3d9, 0x352c26, 0.24);
@@ -327,6 +373,15 @@ async function boot(modeName) {
   const islandHits = [];     // 3D 场景里可点的小树
   const islandBeacons = [];  // 小树顶上缓缓浮动的光珠
 
+  // 当前这棵树的遮挡体：树背后的别人的树不该被点到（看不见的碰撞柱，比树冠略小）
+  const treeBlocker = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 1.52, 3.9, 10),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  treeBlocker.position.y = 2.35;
+  scene.add(treeBlocker);
+  let islandPickables = [treeBlocker];
+
   // 只有真实存在的岛才挂光珠和点击热区，避免"看着能点却点不动"
   function syncIslandScene() {
     islandHits.forEach((h) => { if (h.parent) h.parent.remove(h); });
@@ -354,6 +409,7 @@ async function boot(modeName) {
       host.add(hit);
       islandHits.push(hit);
     });
+    islandPickables = [treeBlocker, ...islandHits];
   }
 
   islandsReady.then(() => { if (miniGroups.length) syncIslandScene(); });
@@ -361,6 +417,25 @@ async function boot(modeName) {
 
   // 后期
   let composer = null, bloomPass = null;
+
+  // 后期链尺寸：泛光只做半分辨率，填充率减半，观感几乎无差
+  function sizeComposer() {
+    if (!composer) return;
+    composer.setPixelRatio(curPR);
+    composer.setSize(innerWidth, innerHeight);
+    if (bloomPass) bloomPass.setSize(innerWidth * curPR * 0.55, innerHeight * curPR * 0.55);
+  }
+
+  // 自适应分辨率
+  function setPR(pr) {
+    pr = Math.max(1, Math.min(dprCap, Math.round(pr * 100) / 100));
+    if (Math.abs(pr - curPR) < 0.02) return;
+    curPR = pr;
+    renderer.setPixelRatio(curPR);
+    if (composer) sizeComposer();
+    else renderer.setSize(innerWidth, innerHeight);
+  }
+
   if (Q.bloom) {
     try {
       if (Q.msaa && !softGL) {
@@ -376,12 +451,11 @@ async function boot(modeName) {
       console.warn("MSAA render target unavailable, fallback:", e);
       composer = new EffectComposer(renderer);
     }
-    composer.setPixelRatio(Q.pixelRatio);
-    composer.setSize(innerWidth, innerHeight);
     composer.addPass(new RenderPass(scene, camera));
     bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), Q.bloomStrength, 0.75, Q.bloomThreshold);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
+    sizeComposer();
   }
 
   window.__bootStage = "postfx";
@@ -389,6 +463,50 @@ async function boot(modeName) {
   let items = [];
   let isAdmin = false;
   let onlyHangUrl = null;
+
+  /* ---------- 宣传海报 ---------- */
+  // 用当前场景拍一张高分辨率"英雄照"：比直接用屏幕截图清晰，且不依赖用户调的角度
+  function captureTreeFrame() {
+    if (!cards) return null;
+    const S = 1080;
+    const prevPR = renderer.getPixelRatio();
+    const prevSize = renderer.getSize(new THREE.Vector2());
+    const prevAspect = camera.aspect, prevFov = camera.fov;
+    const prevPos = camera.position.clone(), prevQuat = camera.quaternion.clone();
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(S, S, false);
+      camera.aspect = 1;
+      camera.fov = 42;
+      camera.position.set(2.35, 2.3, 6.7);
+      camera.lookAt(0, 1.95, 0);
+      camera.updateProjectionMatrix();
+      if (composer) {
+        composer.setPixelRatio(1);
+        composer.setSize(S, S);
+        if (bloomPass) bloomPass.setSize(S * 0.55, S * 0.55);
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+      return renderer.domElement.toDataURL("image/png");
+    } catch (e) {
+      console.warn("海报截图失败:", e);
+      return null;
+    } finally {
+      renderer.setPixelRatio(prevPR);
+      renderer.setSize(prevSize.x, prevSize.y, false);
+      camera.aspect = prevAspect;
+      camera.fov = prevFov;
+      camera.position.copy(prevPos);
+      camera.quaternion.copy(prevQuat);
+      camera.updateProjectionMatrix();
+      if (composer) sizeComposer();
+    }
+  }
+
+  // 海报按钮在模块层绑定，这里只把"拍树"能力交出去
+  capturePosterShot = captureTreeFrame;
 
   ui.hideLoader();
 
@@ -426,6 +544,7 @@ async function boot(modeName) {
     }
     const name = (cfg && cfg.title) || (cfg && cfg.name) || DEFAULT_NAME;
     currentTitle = name;
+    currentOwner = (cfg && cfg.owner) || null;
     document.title = name;
     $("#treeTitle").textContent = name;
     if (cfg && cfg.enabled === false) {
@@ -443,6 +562,7 @@ async function boot(modeName) {
     const r = await api.get(apiBase + "/blessings");
     if (r && r.items) {
       items = r.items;
+      blessingCount = items.length;
       isAdmin = items.some((i) => i.hidden);
       cards.setBlessings(items.filter((i) => !i.hidden || isAdmin));
     } else {
@@ -468,6 +588,15 @@ async function boot(modeName) {
     return cards.raycast(raycaster);
   }
 
+  // 命中的别人家的树；若视线先撞上当前这棵树（遮挡体），则视为点在树上
+  function islandAt(x, y) {
+    pointer.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(islandPickables, false);
+    if (!hits.length || hits[0].object === treeBlocker) return null;
+    return hits[0].object.userData.island || null;
+  }
+
   renderer.domElement.addEventListener("pointerdown", (e) => {
     downInfo = { x: e.clientX, y: e.clientY, t: performance.now() };
   });
@@ -478,12 +607,9 @@ async function boot(modeName) {
     const dt = performance.now() - downInfo.t;
     downInfo = null;
     if (Math.hypot(dx, dy) > 9 || dt > 700) return;   // 是拖动，不是点击
-    // 群岛：点别人的小树直接切过去
-    pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-    raycaster.setFromCamera(pointer, camera);
-    const islandHit = raycaster.intersectObjects(islandHits, false)[0];
-    if (islandHit && islandHit.object.userData.island) {
-      const island = islandHit.object.userData.island;
+    // 群岛：点别人的小树直接切过去（被当前这棵树挡住时不触发）
+    const island = islandAt(e.clientX, e.clientY);
+    if (island) {
       ui.showIslandTip(null);
       toast(`正在前往「${island.title}」…`, 1200);
       location.href = "/t/" + island.slug;
@@ -572,11 +698,30 @@ async function boot(modeName) {
   const easeOut = (k) => 1 - Math.pow(1 - k, 3);
 
   let shotFrames = 0;
-  function tick() {
+  let lastFrameAt = 0, perfT = 0, perfN = 0, shadowTick = 0, renderEma = 0;
+  function tick(ts) {
     if (shotMode && shotFrames >= 4) return;   // 截图模式只渲染几帧
     requestAnimationFrame(tick);
+    const now = ts || performance.now();
+    // 高刷屏锁 60fps：再快也只是重复画同一帧
+    if (now - lastFrameAt < 15.5) return;
+    lastFrameAt = now;
     const dt = Math.min(clock.getDelta(), 0.1);
     const t = clock.elapsedTime;
+
+    // 自适应分辨率：帧率富余就提清晰度，吃力就降，兼顾精致与占用
+    if (!shotMode && !softGL && dt < 0.05) {
+      perfT += dt; perfN++;
+      if (perfT > 1.2) {
+        const avgMs = (perfT / perfN) * 1000;
+        if (avgMs > 21) setPR(curPR - 0.15);
+        else if (renderEma < 5.5 && avgMs < 18) setPR(curPR + 0.1);
+        perfT = 0; perfN = 0;
+      }
+    }
+
+    // 阴影隔帧更新（树和挂饰变化慢，画质无损但省一半阴影开销）
+    if (Q.shadows && (shadowTick++ % 2 === 0)) renderer.shadowMap.needsUpdate = true;
 
     // 时间 uniform
     if (tree.lights.mat) tree.lights.mat.uniforms.uTime.value = t;
@@ -624,19 +769,16 @@ async function boot(modeName) {
       mouseMoved = false;
       const hit = castAt(lastMouse.x, lastMouse.y);
       cards.setHover(hit);
-      let island = null;
-      if (!hit) {
-        pointer.set((lastMouse.x / innerWidth) * 2 - 1, -(lastMouse.y / innerHeight) * 2 + 1);
-        raycaster.setFromCamera(pointer, camera);
-        const ih = raycaster.intersectObjects(islandHits, false)[0];
-        if (ih) island = ih.object.userData.island || null;
-      }
+      const island = hit ? null : islandAt(lastMouse.x, lastMouse.y);
       ui.showIslandTip(island, lastMouse.x, lastMouse.y);
       renderer.domElement.style.cursor = (hit || island) ? "pointer" : "";
     }
 
+    const r0 = performance.now();
     if (composer) composer.render();
     else renderer.render(scene, camera);
+    const rms = performance.now() - r0;
+    renderEma = renderEma ? renderEma * 0.9 + rms * 0.1 : rms;
     shotFrames++;
     if (shotMode && shotFrames === 4) {
       try {
@@ -670,8 +812,7 @@ async function boot(modeName) {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    if (composer) composer.setSize(innerWidth, innerHeight);
-    if (bloomPass) bloomPass.setSize(innerWidth, innerHeight);
+    sizeComposer();
   });
 
   window.__bootStage = "app-ready";

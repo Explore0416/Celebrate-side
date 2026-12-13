@@ -27,6 +27,7 @@
   <button id="btnBless" class="primary">挂个祝福 🎁</button>
 </div>
 <button id="btnHome" class="chip home-chip" style="display:none" title="回到主树">🌲</button>
+<button id="btnPoster" class="chip poster-chip" title="生成宣传海报">🎫</button>
 <div id="islandTip"></div>
 <div id="onlyHangBar" style="display:none">📎 这棵树只接受祝福挂载，完整祝福请前往 <a id="onlyHangLink" target="_blank" rel="noopener">查看页面</a> 查看</div>
 
@@ -105,6 +106,18 @@
     </label>
 
     <button id="blessSubmit" class="primary big">挂上树 🎄</button>
+  </div>
+</div>
+
+<!-- 宣传海报 -->
+<div id="posterModal" class="overlay">
+  <div class="modal poster-box">
+    <button class="close" id="posterClose">✕</button>
+    <h2>宣传海报 🎫</h2>
+    <p class="poster-sub">发到群里，朋友扫码就能来挂祝福</p>
+    <div class="poster-stage"><canvas id="posterCanvas"></canvas></div>
+    <button id="posterSave" class="primary big">保存图片</button>
+    <p class="poster-tip">手机端也可以长按图片保存</p>
   </div>
 </div>
 

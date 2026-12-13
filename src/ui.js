@@ -123,6 +123,14 @@ export function initUI(opts) {
     if (node) location.href = node.dataset.href;
   });
 
+  // 宣传海报：关闭 + 保存图片
+  const posterModal = $("#posterModal");
+  $("#posterClose").addEventListener("click", () => posterModal.classList.remove("show"));
+  posterModal.addEventListener("click", (e) => {
+    if (e.target === posterModal) posterModal.classList.remove("show");
+  });
+  $("#posterSave").addEventListener("click", savePoster);
+
   buildBlessForm(opts);
   buildPickers();
 
@@ -141,7 +149,7 @@ export function initUI(opts) {
     setTimeout(() => openBless(), 600);
   }
 
-  return { showMode, toast, hideLoader, initApply, showPwdGate, openMap, showIslandTip };
+  return { showMode, toast, hideLoader, initApply, showPwdGate, openMap, showIslandTip, openPoster };
 }
 
 function buildPickers() {
@@ -520,4 +528,40 @@ export function showIslandTip(island, x = 0, y = 0) {
   tip.style.left = Math.max(8, Math.min(x + 16, innerWidth - w - 12)) + "px";
   tip.style.top = Math.min(y + 18, innerHeight - 52) + "px";
   tip.classList.add("show");
+}
+
+/* ---------- 宣传海报 ---------- */
+export function openPoster() {
+  const modal = document.getElementById("posterModal");
+  if (modal) modal.classList.add("show");
+}
+
+function savePoster() {
+  const c = document.getElementById("posterCanvas");
+  if (!c || !c.width) return;
+  const fname = "圣诞树海报.png";
+  const done = () => toast("海报已保存，去相册看看 🎫");
+  try {
+    if (c.toBlob) {
+      c.toBlob((blob) => {
+        if (!blob) { toast("保存失败，长按图片试试 🙈"); return; }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        done();
+      }, "image/png");
+    } else {
+      const a = document.createElement("a");
+      a.href = c.toDataURL("image/png");
+      a.download = fname;
+      a.click();
+      done();
+    }
+  } catch (e) {
+    toast("保存失败，长按图片试试 🙈");
+  }
 }

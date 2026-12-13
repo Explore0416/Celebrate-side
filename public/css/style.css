@@ -355,6 +355,19 @@ textarea::placeholder { color: rgba(210, 200, 180, 0.45); }
 
 /* ---------- 用户系统 / 群岛 ---------- */
 .home-chip { position: fixed; top: 18px; left: 18px; z-index: 7; }
+.poster-chip { position: fixed; top: 18px; right: 18px; z-index: 7; }
+
+/* ---------- 宣传海报 ---------- */
+.poster-box { width: min(430px, 100%); text-align: center; }
+.poster-sub { font-size: 13px; color: var(--text-dim); margin: -4px 0 12px; }
+.poster-stage {
+  margin: 2px 0 14px; border-radius: 18px; overflow: hidden;
+  background: #080c1e; box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 224, 168, 0.14);
+  display: flex; justify-content: center;
+}
+.poster-stage canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: 54vh; border-radius: 18px; }
+.poster-tip { margin-top: 10px; font-size: 12px; color: var(--text-dim); }
 
 #btnMap { position: relative; }
 #btnMap[data-n]:not([data-n="0"])::after {
