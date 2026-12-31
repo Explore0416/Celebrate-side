@@ -512,6 +512,8 @@ function buildProps(scene, Q, rng, theme, pal) {
   const sPut = (geo, color, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) =>
     putGeo(batch, geo, color, x, y, z, sx, sy, sz, rx, ry, rz, null, null, null, snowRoot);
 
+  // 贴地雪堆：底球半埋进雪里，接地扎实不飘（顶 y=0.18、底 y=-0.04 埋入地面）
+  sPut(SPH, linRGB(0xdce0ec), 0, 0.07, 0, 0.70, 0.11, 0.70);
   // 三节雪球
   sPut(SPH, C_SNOW, 0, 0.5, 0, 0.53, 0.5, 0.53);
   sPut(SPH, C_SNOW, 0, 1.14, 0, 0.37, 0.36, 0.37);

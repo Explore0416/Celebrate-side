@@ -216,7 +216,10 @@ function plaqueTexture(text, w = 512, h = 160, sub = "") {
   });
 }
 
-/** 生成 42 个祝福挂点（局部坐标 → 世界坐标），按「正对默认机位优先」排序 */
+/**
+ * 生成 42 个祝福挂点（局部坐标 → 世界坐标），按「正对默认机位优先」排序。
+ * 每个挂点都必须落在真实结构上（檐口瓦当 / 灯笼长廊横杆）的下沿，绳顶贴合结构，绝不悬空。
+ */
 function makeLandmarkSpots(rotY, rng) {
   const raw = [];
   const add = (lx, ly, lz, lyaw = 0, priority = 1) => {
@@ -229,51 +232,41 @@ function makeLandmarkSpots(rotY, rng) {
       amp: 0.045 + rng() * 0.035,
     });
   };
-  // 优先级 0（首屏可见，正门与正面檐下 + 长廊前排；避开中央匾额与檐角灯笼）
-  add(-0.92, 1.72, 1.42, 0, 0);
-  add(0.92, 1.72, 1.42, 0, 0);
-  add(-1.48, 1.62, 1.42, 0, 0);
-  add(1.48, 1.62, 1.42, 0, 0);
-  add(-1.42, 2.40, 1.76, 0, 0);
-  add(1.42, 2.40, 1.76, 0, 0);
-  add(-0.92, 2.42, 1.76, 0, 0);
-  add(0.92, 2.42, 1.76, 0, 0);
-  add(-2.20, 1.92, 1.76, 0, 0);
-  add(2.20, 1.92, 1.76, 0, 0);
-  add(-1.62, 3.62, 1.40, 0, 0);
-  add(1.62, 3.62, 1.40, 0, 0);
 
-  // 下层飞檐四边（每边 4 个，避开中央匾额正上方与角部翘角）
+  // 下层飞檐檐口：E=1.88, Y0=2.45, cornerLift=0.18；绳顶贴檐口下沿 2cm
+  // 正面避开中央「新年快乐」匾额（|x|<0.75）与檐角大灯笼（|x|>1.6）
+  const lowerE = 1.88;
+  const lowerY = (x) => 2.45 + 0.18 * Math.pow(Math.abs(x) / lowerE, 3) - 0.02;
+  const lowerXs = (side) => side === 0 ? [-1.45, -0.90, 0.90, 1.45] : [-1.45, -0.87, -0.29, 0.29, 0.87, 1.45];
   for (let side = 0; side < 4; side++) {
     const a = side * Math.PI / 2;
-    for (const t of [-1.42, -0.92, 0.92, 1.42]) {
-      const p = new THREE.Vector3(t, 2.40 + (Math.abs(t) > 1 ? 0.04 : 0), 1.76).applyAxisAngle(Y_AXIS, a);
-      add(p.x, p.y, p.z, a, side === 0 ? 1 : 2);
+    for (const x of lowerXs(side)) {
+      const p = new THREE.Vector3(x, lowerY(x), lowerE).applyAxisAngle(Y_AXIS, a);
+      add(p.x, p.y, p.z, a, side === 0 ? 0 : 1);
     }
   }
-  // 上层飞檐四边（每边 3 个）
+
+  // 上层攒尖檐口：E=1.50, Y0=3.74, cornerLift=0.16；正面留空中央，避免遮住迎新铜钟
+  const upperE = 1.50;
+  const upperY = (x) => 3.74 + 0.16 * Math.pow(Math.abs(x) / upperE, 3) - 0.02;
+  const upperXs = (side) => side === 0 ? [-1.05, -0.52, 0.52, 1.05] : [-1.05, -0.52, 0, 0.52, 1.05];
   for (let side = 0; side < 4; side++) {
     const a = side * Math.PI / 2;
-    for (const t of [-0.90, 0, 0.90]) {
-      const p = new THREE.Vector3(t, 3.62, 1.40).applyAxisAngle(Y_AXIS, a);
-      add(p.x, p.y, p.z, a, side === 0 ? 1 : 2);
+    for (const x of upperXs(side)) {
+      const p = new THREE.Vector3(x, upperY(x), upperE).applyAxisAngle(Y_AXIS, a);
+      add(p.x, p.y, p.z, a, side === 0 ? 0 : 2);
     }
   }
-  // 左右灯笼长廊（前后横杆下）
+
+  // 左右灯笼长廊横杆下沿（杆心 y=2.12、高 0.055 → 底 2.09；避开杆上 3 只灯笼 t=0.25/0.5/0.75）
   for (const s of [-1, 1]) {
-    add(s * 2.55, 2.02, 1.30, s * 0.25, 1);
-    add(s * 2.55, 2.02, 0.60, s * 0.25, 2);
-    add(s * 2.55, 2.02, -0.10, s * 0.25, 2);
-    add(s * 2.05, 1.56, -1.35, s * Math.PI / 2, 2);
-  }
-  // 台基两侧与背面（补足到 42，保证挂满时也能落位）
-  for (let i = 0; i < 12; i++) {
-    const a = Math.PI * 0.45 + (i / 11) * Math.PI * 1.10;
-    const p = new THREE.Vector3(Math.sin(a) * 2.05, 1.35 + (i % 3) * 0.24, Math.cos(a) * 2.05);
-    add(p.x, p.y, p.z, a, 3);
+    const ax = s * 2.58, az = 1.85, bx = s * 2.88, bz = -0.15;
+    for (const t of [0.125, 0.375, 0.625, 0.875]) {
+      add(ax + (bx - ax) * t, 2.09, az + (bz - az) * t, s * 0.25, t < 0.5 ? 0 : 1);
+    }
   }
 
-  // 按优先级 + 与默认机位方向夹角排序，去重（间距 < 0.42 的丢弃）
+  // 按优先级排序，去重（间距 < 0.42 的丢弃）
   const out = [];
   for (const s of raw.sort((a, b) => a.priority - b.priority)) {
     if (out.length >= MAX_LANDMARK_SLOTS) break;
