@@ -78,6 +78,8 @@
   border-radius: 999px; color: var(--text-dim); cursor: pointer;
 }
 .f-chip.active { background: rgba(240,195,108,0.18); border-color: var(--gold); color: var(--gold); }
+.t-chip { font-family: var(--font); font-size: 13px; padding: 7px 16px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); border-radius: 999px; color: var(--text-dim); cursor: pointer; }
+.t-chip.active { background: rgba(224,67,46,0.22); border-color: #f0bd63; color: #ffdfa8; }
 
 #blessList { display: flex; flex-direction: column; gap: 10px; }
 .bless-item {

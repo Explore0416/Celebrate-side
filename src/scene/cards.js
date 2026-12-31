@@ -1333,7 +1333,7 @@ export function buildCardMesh(type, item, aniso, avatarImg) {
     const faceGeo = faceGeoFromShape(roundedRectShape(faceSize, faceSize, FU_ROUND - 0.003), faceSize, faceSize);
     const front = new THREE.Mesh(faceGeo, new THREE.MeshStandardMaterial({
       map: frontTex, roughness: 0.5, metalness: 0.15,
-      emissive: new THREE.Color(0xffb060), emissiveMap: frontTex, emissiveIntensity: 0.14,
+      emissive: new THREE.Color(0xffb060), emissiveMap: frontTex, emissiveIntensity: 0.22,
     }));
     front.position.z = 0.0125;
     const back = new THREE.Mesh(faceGeo, new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.7, metalness: 0.1 }));
@@ -1488,6 +1488,34 @@ function readWallSpots() {
   return out;
 }
 
+/**
+ * 读取新年钟楼挂点（window.__NY_LANDMARK_SPOTS）：
+ * 接受 [{x,y,z,ry?,phase?,speed?,amp?}]，逐项校验并钳制；不存在/不合法时返回 []。
+ */
+function readLandmarkSpots() {
+  let raw = null;
+  try { raw = typeof window !== "undefined" ? window.__NY_LANDMARK_SPOTS : null; } catch (e) { raw = null; }
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const s of raw) {
+    if (!s || typeof s !== "object") continue;
+    const x = Number(s.x), y = Number(s.y), z = Number(s.z);
+    if (!isFinite(x) || !isFinite(y) || !isFinite(z)) continue;
+    const ry = s.ry == null ? null : Number(s.ry);
+    out.push({
+      x: THREE.MathUtils.clamp(x, -20, 20),
+      y: THREE.MathUtils.clamp(y, 0.25, 12),
+      z: THREE.MathUtils.clamp(z, -20, 20),
+      ry: isFinite(ry) ? ry : null,
+      ang: Math.atan2(z, x),
+      phase: isFinite(Number(s.phase)) ? Number(s.phase) : 0,
+      speed: isFinite(Number(s.speed)) ? Number(s.speed) : 1.1,
+      amp: isFinite(Number(s.amp)) ? Number(s.amp) : 0.05,
+    });
+  }
+  return out;
+}
+
 /* ---------- 卡片系统 ---------- */
 
 export class CardSystem {
@@ -1496,7 +1524,9 @@ export class CardSystem {
     this.Q = Q;
     this.rng = rng;
     this.camera = camera || null;
-    this.slots = makeSlots(rng);
+    // 元旦用钟楼檐下/长廊挂点（landmark.js 产出），圣诞树沿用树冠极坐标挂点
+    const landmarkSpots = Q && Q.theme === "festive" ? readLandmarkSpots() : [];
+    this.slots = landmarkSpots.length ? landmarkSpots : makeSlots(rng);
     this.cards = [];
     this.hovered = null;
     this.types = ORNAMENTS.slice();   // setTypes 默认顺序：灯笼牌 → 福牌 → 心愿笺
@@ -1534,7 +1564,7 @@ export class CardSystem {
     const slot = this.slots[idx];
     const orn = (opts && opts.orn) || this._resolveOrn(item, idx);
 
-    // 祝福墙挂点：批量挂载时由 setBlessings 统一分配；单条新增的信笺类按顺序占用下一个空位
+    // 祝福墙挂点：心愿笺（letter）挂木牌墙，灯笼牌/福牌挂钟楼飞檐与长廊
     let wall = opts ? opts.wall : undefined;
     if (wall === undefined) {
       wall = null;
@@ -1562,8 +1592,8 @@ export class CardSystem {
       sway.scale.setScalar(WALL_CARD_SCALE); // 墙上的牌放大一号，默认机位下祝语/署名可辨
     } else {
       pivot.position.set(slot.x, slot.y, slot.z);
-      // 牌面法线（本地 +z）转到径向朝外：rotation.y = π/2 - ang（灯笼牌在 update 里另行面向相机）
-      pivot.rotation.y = Math.PI / 2 - slot.ang;
+      // 钟楼挂点自带朝向（ry）；树形挂点按径向朝外 π/2 - ang（灯笼牌在 update 里另行面向相机）
+      pivot.rotation.y = slot.ry != null ? slot.ry : Math.PI / 2 - slot.ang;
       // 手工挂饰的自然歪斜
       pivot.rotation.x = (this.rng() - 0.5) * 0.14;
       pivot.rotation.z = (this.rng() - 0.5) * 0.1;
@@ -1592,18 +1622,15 @@ export class CardSystem {
   setBlessings(items) {
     this.clear();
     const list = (items || []).slice(0, MAX_SLOTS);
-    // 先定好每条的挂件类型，再决定哪些上墙：服务端列表按 ts 倒序（list[0] 最新）。
-    // 有祝福墙时，最新若干条（不限挂件类型）优先上墙，至少给树上留 3 条；信笺类较多时信笺类全部上墙
-    // （design.scene：墙上挂最新祝福的祝语+署名，祝福越多挂得越满），其余全挂树上
+    // 灯笼牌 / 福牌挂钟楼飞檐与长廊；心愿笺挂弧形木牌墙（墙上最多 12 个挂点，超出回落钟楼）
     const orns = list.map((it, i) => this._resolveOrn(it, i));
     const spots = this._wallSpots();
-    let letterN = 0;
-    orns.forEach((o) => { if (o === "letter") letterN++; });
-    const wallN = spots.length ? Math.min(spots.length, list.length, Math.max(letterN, list.length - 3)) : 0;
-    const wallByIndex = new Map();
-    for (let i = 0; i < wallN; i++) wallByIndex.set(i, spots[i]);
-    this._wallCursor = wallN;
-    list.forEach((it, i) => this._attach(it, false, { orn: orns[i], wall: wallByIndex.get(i) || null }));
+    let wi = 0;
+    list.forEach((it, i) => {
+      const wall = orns[i] === "letter" && wi < spots.length ? spots[wi++] : null;
+      this._attach(it, false, { orn: orns[i], wall });
+    });
+    this._wallCursor = wi;
   }
 
   addBlessing(item) {

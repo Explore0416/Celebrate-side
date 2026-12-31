@@ -32,6 +32,7 @@ let apps = [];
 let trees = [];
 let filter = "all";
 let curTree = null;
+let theme = (() => { try { return localStorage.getItem("ct_admin_theme") === "festive" ? "festive" : "tree"; } catch (e) { return "tree"; } })();
 
 /* ---------- 登录 ---------- */
 const LOGIN_URL = MODE === "tree" ? `/api/t/${treeSlug}/admin/login` : "/api/admin/login";
@@ -39,7 +40,7 @@ const LOGIN_URL = MODE === "tree" ? `/api/t/${treeSlug}/admin/login` : "/api/adm
 async function tryEnter() {
   try {
     if (MODE === "tree") {
-      const r = await req(`/api/t/${treeSlug}/admin/overview`);
+      const r = await req(`/api/t/${treeSlug}/admin/overview?theme=${theme}`);
       showDash(r);
     } else {
       const r = await req("/api/admin/me");
@@ -82,7 +83,7 @@ $("#logoutBtn").addEventListener("click", async () => {
 /* ---------- 数据加载 ---------- */
 async function loadOverview() {
   try {
-    const r = MODE === "tree" ? await req(`/api/t/${treeSlug}/admin/overview`) : await req("/api/admin/overview");
+    const r = MODE === "tree" ? await req(`/api/t/${treeSlug}/admin/overview?theme=${theme}`) : await req(`/api/admin/overview?theme=${theme}`);
     renderStats(r);
     if (MODE === "tree") {
       curTree = r.tree;
@@ -97,6 +98,11 @@ async function loadOverview() {
       renderTrees();
     }
     allItems = r.items;
+    const trow = $("#themeRow");
+    if (trow) {
+      trow.style.display = MODE === "tree" ? "none" : "";
+      $$(".t-chip").forEach((b) => b.classList.toggle("active", b.dataset.theme === theme));
+    }
     renderList();
   } catch (e) {
     if (e.message === "unauthorized") showLogin();
@@ -122,7 +128,7 @@ function renderApps() {
   const STATUS = { pending: "⏳ 待审核", approved: "✅ 已批准", rejected: "🚫 已拒绝" };
   el.innerHTML = apps.map((a) => `
     <div class="app-item" data-token="${esc(a.token)}">
-      <div class="app-head"><b>${esc(a.name)}</b><span class="st">${STATUS[a.status] || a.status}</span></div>
+      <div class="app-head"><b>${esc(a.name)}</b><span class="st">${a.theme === "festive" ? "🏮 祝福墙 · " : "🎄 圣诞树 · "}${STATUS[a.status] || a.status}</span></div>
       <div class="app-line">📮 ${esc(a.contact)}</div>
       <div class="app-reason">${esc(a.reason)}</div>
       ${a.status === "approved" && a.slug ? `<div class="app-slug">树链接：${location.origin}/t/${esc(a.slug)} · 管理链接：${location.origin}/admin?t=${esc(a.slug)} <button class="copy-btn" data-slug="${esc(a.slug)}">复制</button></div>` : ""}
@@ -146,7 +152,7 @@ function renderTrees() {
   }
   el.innerHTML = trees.map((t) => `
     <div class="tree-item" data-slug="${esc(t.slug)}">
-      <div class="app-head"><b>${esc(t.title)}</b><span class="st">${t.enabled ? "🟢 开放" : "🔒 关闭"}${t.public ? " · 群岛" : " · 仅链接"}${t.need_password ? " · 🔐" : ""}</span></div>
+      <div class="app-head"><b>${esc(t.title)}</b><span class="st">${t.theme === "festive" ? "🏮" : "🎄"} ${t.enabled ? "🟢 开放" : "🔒 关闭"}${t.public ? " · 群岛" : " · 仅链接"}${t.need_password ? " · 🔐" : ""}</span></div>
       <div class="app-line">by ${esc(t.owner)} · <a href="/t/${esc(t.slug)}" target="_blank">/t/${esc(t.slug)}</a> · <a href="/admin?t=${esc(t.slug)}" target="_blank">后台</a></div>
       <div class="app-actions"><button class="del" data-deltree="${esc(t.slug)}">删除这棵树</button></div>
     </div>
@@ -217,13 +223,15 @@ function fmtTime(ts) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-const TYPE_EMOJI = { santa: "🎅", bell: "🔔", card: "💌" };
+const TYPE_EMOJI = { santa: "🎅", bell: "🔔", card: "💌", lantern: "🏮", fu: "🧧", letter: "📜" };
 
 function renderList() {
   const list = $("#blessList");
   const items = allItems.filter((i) => filter === "all" || (filter === "hidden" ? i.hidden : !i.hidden));
   if (!items.length) {
-    list.innerHTML = '<p class="empty">还没有祝福，快去树下挂一个吧 🎄</p>';
+    list.innerHTML = theme === "festive"
+      ? '<p class="empty">还没有新年祝福，快去钟楼挂一个吧 🏮</p>'
+      : '<p class="empty">还没有祝福，快去树下挂一个吧 🎄</p>';
     return;
   }
   list.innerHTML = items.map((i) => `
@@ -278,6 +286,13 @@ $$(".f-chip").forEach((b) => b.addEventListener("click", () => {
   $$(".f-chip").forEach((x) => x.classList.remove("active"));
   b.classList.add("active");
   renderList();
+}));
+
+$$(".t-chip").forEach((b) => b.addEventListener("click", () => {
+  theme = b.dataset.theme === "festive" ? "festive" : "tree";
+  try { localStorage.setItem("ct_admin_theme", theme); } catch (e) {}
+  $$(".t-chip").forEach((x) => x.classList.toggle("active", x === b));
+  loadOverview();
 }));
 
 /* ---------- 设置 ---------- */

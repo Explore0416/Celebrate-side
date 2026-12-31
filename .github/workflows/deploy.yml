@@ -51,6 +51,11 @@ jobs:
         run: |
           npx wrangler d1 execute christmas-tree-db --remote --file schema.sql -y
           npx wrangler d1 execute christmas-tree-db --remote --command "ALTER TABLE blessings ADD COLUMN tree_slug TEXT NOT NULL DEFAULT ''" -y || echo "column tree_slug already exists"
+          npx wrangler d1 execute christmas-tree-db --remote --command "ALTER TABLE blessings ADD COLUMN theme TEXT NOT NULL DEFAULT 'tree'" -y || echo "column blessings.theme already exists"
+          npx wrangler d1 execute christmas-tree-db --remote --command "UPDATE blessings SET theme = 'tree' WHERE theme IS NULL OR theme = ''" -y
+          npx wrangler d1 execute christmas-tree-db --remote --command "ALTER TABLE trees ADD COLUMN theme TEXT NOT NULL DEFAULT 'tree'" -y || echo "column trees.theme already exists"
+          npx wrangler d1 execute christmas-tree-db --remote --command "ALTER TABLE applications ADD COLUMN theme TEXT NOT NULL DEFAULT 'tree'" -y || echo "column applications.theme already exists"
+          npx wrangler d1 execute christmas-tree-db --remote --command "CREATE INDEX IF NOT EXISTS idx_blessings_theme ON blessings(theme, ts DESC)" -y
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.ACCOUNT_ID }}

@@ -69,14 +69,14 @@ const THEMES = {
     treeFadeSide: "rgba(26,10,16,0.75)", treeFadeSideEnd: "rgba(26,10,16,0)",
     badgeIcon: "🏮", badgeBg: "rgba(43,21,27,0.72)", badgeStroke: "rgba(255,213,132,0.35)",
     badgeIconBg: "rgba(255,201,135,0.16)", badgeIconInk: "#ffc987", badgeText: "#fff5df",
-    titleMain: "来给我的新年祝福墙", titleMainInk: "#fff5df", titleMainShadow: "rgba(26,10,16,0.5)",
+    titleMain: "来给我的新年钟楼", titleMainInk: "#fff5df", titleMainShadow: "rgba(26,10,16,0.5)",
     titleGold: ["#fff3cf", "#f0bd63", "#d99b45"], titleGoldGlow: "rgba(255,201,135,0.5)",
     pill: "🏮 挂上你的愿望，新年一起点亮",
     pillBg: "rgba(26,10,16,0.62)", pillStroke: "rgba(255,213,132,0.3)", pillInk: "#ffdca6",
     cardBg: "#fff5df", cardStroke: "rgba(169,39,32,0.32)",
     cardLine: "#5a1f18", cardSub: "#9c5741", cardUrl: "#bf9077",
     qrInk: "#2b1119", qrIcon: "🏮",
-    subText: (n) => n > 0 ? `新年祝福墙留言箱 · 墙上已经有 ${n} 条祝福` : "新年祝福墙留言箱 · 等你的第一条祝福",
+    subText: (n) => n > 0 ? `新年钟楼留言箱 · 钟楼已经有 ${n} 条祝福` : "新年钟楼留言箱 · 等你的第一条祝福",
     countBadge: true,
   },
 };
@@ -449,8 +449,8 @@ export async function drawPoster(canvas, opts = {}) {
     }
   }
 
-  // 主人名：兼容调用方直接传主标题（"xx的圣诞树" / "xx的新年祝福墙"）的情况
-  const name = String(opts.name || "").replace(/\s*的(?:圣诞树|新年祝福墙)$/, "").trim() || "我";
+  // 主人名：兼容调用方直接传主标题（"xx的圣诞树" / "xx的新年钟楼"）的情况
+  const name = String(opts.name || "").replace(/\s*的(?:圣诞树|新年祝福墙|新年钟楼)$/, "").trim() || "我";
 
   drawBadge(ctx, 112, name, th);
 

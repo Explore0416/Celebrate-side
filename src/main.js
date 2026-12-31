@@ -8,6 +8,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 import { buildEnvironment, glowSprite } from "./scene/env.js";
 import { createTree, makeMiniTree } from "./scene/tree.js";
+import { createLandmark, makeMiniTower, LANDMARK_ROT } from "./scene/landmark.js";
 import { CardSystem } from "./scene/cards.js";
 import { initUI, toast, openDetail } from "./ui.js";
 import { api } from "./api.js";
@@ -141,7 +142,10 @@ function buildWallSpots(count = 12) {
     const k = count > 1 ? i / (count - 1) : 0.5;
     const a = back + (k - 0.5) * span;
     const y = 1.18 + (i % 2) * 0.38;
-    spots.push([+(Math.sin(a) * R).toFixed(3), y, +(Math.cos(a) * R).toFixed(3)]);
+    const x = +(Math.sin(a) * R).toFixed(3), z = +(Math.cos(a) * R).toFixed(3);
+    // 木牌正面朝向默认机位，祝语与署名清晰可读（readWallSpots 读取第 4 项 ry）
+    const ry = +Math.atan2(6.1 - x, 8.38 - z).toFixed(3);
+    spots.push([x, y, z, ry]);
   }
   return spots;
 }
@@ -224,10 +228,10 @@ function tickUniform(mat, t) {
   if (mat && mat.uniforms && mat.uniforms.uTime) mat.uniforms.uTime.value = t;
 }
 
-/* 新年模式主标题：沿用主人名模板换后缀（『{主人名}的新年祝福墙』） */
+/* 新年模式主标题：沿用主人名模板换后缀（『{主人名}的新年钟楼』） */
 function festiveTitle(name) {
-  const base = String(name || "").replace(/\s*(的圣诞树|的祝福墙|的新年祝福墙)$/, "").trim() || "小星";
-  return base + "的新年祝福墙";
+  const base = String(name || "").replace(/\s*(的圣诞树|的祝福墙|的新年祝福墙|的新年钟楼)$/, "").trim() || "小星";
+  return base + "的新年钟楼";
 }
 
 /* ---------- UI 接线：右上角主题按钮 + 题字（design.copy） ---------- */
@@ -343,7 +347,7 @@ const ui = initUI({
   uploadAvatar: (dataUrl) => api.uploadAvatar(dataUrl),
   onSubmit: async (payload) => {
     const copy = THEME.isFestive ? COPY.festive : COPY.tree;
-    const r = await api.post(apiBase + "/blessings", payload);
+    const r = await api.post(apiBase + "/blessings", { ...payload, theme: THEME.mode });
     // 服务端说已经挂过了：其实祝福就在树上/墙上，直接收工，别让人反复重试
     if (r && r.error === "duplicate") {
       toast(copy.submitDup, 3200);
@@ -383,7 +387,7 @@ let capturePosterShot = null; // boot 里注册：拍一张真实 3D 树给海�
 let blessingCount = 0;     // 树上的祝福数：海报上显示
 
 function loadIslands() {
-  return api.islands()
+  return api.islands(THEME.mode)
     .then((r) => {
       if (!r || !Array.isArray(r.islands)) return islands;
       islands.length = 0;
@@ -401,7 +405,7 @@ function loadIslands() {
 function mapPayload() {
   return {
     islands: treeSlug
-      ? [{ slug: "", href: "/", title: mainTreeName ? (THEME.isFestive ? festiveTitle(mainTreeName) : mainTreeName) : (THEME.isFestive ? "主祝福墙" : "主圣诞树"), meta: (THEME.isFestive ? COPY.festive : COPY.tree).backHomeMeta, owner: "", blessings: 0, needPassword: false }, ...islands]
+      ? [{ slug: "", href: "/", title: mainTreeName ? (THEME.isFestive ? festiveTitle(mainTreeName) : mainTreeName) : (THEME.isFestive ? "主新年钟楼" : "主圣诞树"), meta: (THEME.isFestive ? COPY.festive : COPY.tree).backHomeMeta, owner: "", blessings: 0, needPassword: false }, ...islands]
       : islands,
     current: { slug: treeSlug, title: currentTitle && THEME.isFestive ? festiveTitle(currentTitle) : currentTitle },
     canApply: !treeSlug,
@@ -437,7 +441,7 @@ $("#btnPoster").addEventListener("click", async () => {
       if (c && (c.title || c.name)) { currentTitle = c.title || c.name; currentOwner = c.owner || currentOwner; }
     }
     const shot = capturePosterShot ? capturePosterShot() : null;
-    const name = (currentOwner || currentTitle || DEFAULT_NAME).replace(/\s*(的圣诞树|的新年祝福墙|的祝福墙)$/, "");
+    const name = (currentOwner || currentTitle || DEFAULT_NAME).replace(/\s*(的圣诞树|的新年祝福墙|的新年钟楼|的祝福墙)$/, "");
     await drawPoster($("#posterCanvas"), {
       treeImage: shot,
       name: name || "我",
@@ -596,16 +600,18 @@ async function boot(qualityName) {
   scene.add(fill);
 
   window.__bootStage = "env";
-  // 三路独立固定种子：环境/树体/挂件互不干扰 → tree 与 festive 两模式下同一祝福落在同一挂点
+  // 三路独立固定种子：环境/主体/挂件互不干扰 → 同一祝福落在同一挂点
   const rngEnv = mulberry32(20261225);
   const rngTree = mulberry32(20261226);
   const rngCards = mulberry32(20261225);
-  // 场景内容：显式传 theme（env.js 优先读 opts.theme / Q.theme；tree 内部同读 Q.theme）；wallSpots 供 festive 祝福墙对齐挂点
+  // 场景内容：显式传 theme（env.js 优先读 opts.theme / Q.theme）；wallSpots 供 festive 祝福墙对齐挂点
   const env = buildEnvironment(scene, Q, rngEnv, { theme: THEME.mode, wallSpots: window.__NY_WALL_SPOTS }) || {};
   window.__bootStage = "tree-build";
-  const tree = createTree(scene, Q, rngTree, { theme: THEME.mode }) || {};
+  // 元旦：独立「新年祈愿钟楼」；圣诞：多层冷杉圣诞树。两套主体完全不复用
+  const landmark = THEME.isFestive ? createLandmark(scene, Q, rngTree, { theme: THEME.mode }) : null;
+  const tree = landmark ? {} : (createTree(scene, Q, rngTree, { theme: THEME.mode }) || {});
   window.__bootStage = "cards";
-  const cards = new CardSystem(scene, Q, rngCards, camera, { wall: !!(env && env.wall) }); // 只有 festive 建了祝福墙，信笺类才挂墙
+  const cards = new CardSystem(scene, Q, rngCards, camera, { wall: !!(env && env.wall), landmark }); // 只有 festive 建了祝福墙，心愿笺才挂墙
   // 挂件类型：festive 用设计稿三种（灯笼牌/福牌/心愿笺），tree 用经典圣诞三挂件（圣诞老人/铃铛/贺卡）
   const cardTypes = THEME.isFestive ? THEME.ornaments.slice() : TREE_CARD_TYPES.map((t) => t.id);
   if (typeof cards.setTypes === "function") cards.setTypes(cardTypes);
@@ -613,42 +619,47 @@ async function boot(qualityName) {
   // 尽早暴露 app：后面场景哪怕出问题，挂祝福也照常可用（祝福以服务端为准）
   app = { cards };
   Object.defineProperty(app, "items", { get: () => items });
+  window.__app = app; // 验收/调试句柄
   window.__bootStage = "mini-trees";
 
-  // 远景精致小树：前 8 棵作为"群岛"——别人的圣诞树（新版若已由 env/tree 合批为 forest 则不重复摆放）
+  // 远景小主体：前 8 个作为"群岛"——圣诞主题是小树，元旦主题是小钟楼
   const miniGroups = [];
-  if (Q.miniTrees && !env.forest && !tree.forest && typeof makeMiniTree === "function") {
-    // 主树针叶图集材质（新版 makeMiniTree 内部走共享图集，前两个材质参数仅签名兼容）
+  if (Q.miniTrees && !env.forest && !tree.forest) {
     const miniNeedleMat = tree.needleMat || new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05, color: 0xffffff });
     const miniBranchMat = new THREE.MeshStandardMaterial({ color: 0x4a3120, roughness: 1 });
     const spots = [[-5.5, 0, -7, 1.15], [-8.5, 0, -4, 0.9], [6.5, 0, -8, 1.2], [9, 0, -2.5, 0.85], [-4, 0, -10, 1.05], [4, 0, -11, 1.0], [11, 0, -6, 0.95], [-9, 0, -8.5, 0.8]];
     spots.forEach(([x, y, z, s]) => {
-      // opts.theme：主题剪影与枝头灯斑（tree 暖金小灯 / festive 红灯笼）；opts.boards：每枝针板数（3–5）
-      const t = makeMiniTree(miniNeedleMat, miniBranchMat, rngTree, Q.miniBoards, {
-        theme: THEME.mode,
-        boards: Q.miniBoards,
-      });
+      const t = THEME.isFestive
+        ? makeMiniTower(rngTree, { boards: Q.miniBoards })
+        : makeMiniTree(miniNeedleMat, miniBranchMat, rngTree, Q.miniBoards, { theme: THEME.mode, boards: Q.miniBoards });
       t.scale.setScalar(s);
       t.position.set(x, y, z);
-      t.rotation.y = rngTree() * Math.PI * 2;
+      if (!THEME.isFestive) t.rotation.y = rngTree() * Math.PI * 2;
       scene.add(t);
       miniGroups.push(t);
     });
   }
 
-  // 阴影白名单（renderPlan 4）：只让「树体合并几何 + 锥壳」投射、地面接收；其余对象一律关 castShadow
-  if (Q.shadows) applyShadowWhitelist(scene, tree, env);
+  // 阴影白名单：只让「主体合并几何」投射、地面接收；其余对象一律关 castShadow
+  if (Q.shadows) applyShadowWhitelist(scene, landmark || tree, env);
 
-  /* ---------- 群岛：别人的圣诞树 ---------- */
-  const islandHits = [];     // 3D 场景里可点的小树
-  const islandBeacons = [];  // 小树顶上缓缓浮动的光珠
+  /* ---------- 群岛：别人的圣诞树 / 新年祝福墙 ---------- */
+  const islandHits = [];     // 3D 场景里可点的小主体
+  const islandBeacons = [];  // 顶上缓缓浮动的光珠
 
-  // 当前这棵树的遮挡体：树背后的别人的树不该被点到（看不见的碰撞柱，比树冠略小）
+  // 当前主体的遮挡体：背后的别人的主体不该被点到（看不见的碰撞体，比主体略小）
   const treeBlocker = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 1.52, 3.9, 10),
+    THEME.isFestive
+      ? new THREE.BoxGeometry(3.4, 4.6, 3.4)
+      : new THREE.CylinderGeometry(0.32, 1.52, 3.9, 10),
     new THREE.MeshBasicMaterial({ visible: false })
   );
-  treeBlocker.position.y = 2.35;
+  if (THEME.isFestive) {
+    treeBlocker.rotation.y = LANDMARK_ROT;
+    treeBlocker.position.y = 2.3;
+  } else {
+    treeBlocker.position.y = 2.35;
+  }
   scene.add(treeBlocker);
   let islandPickables = [treeBlocker];
 
@@ -665,16 +676,16 @@ async function boot(qualityName) {
         blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85,
       }));
       beacon.scale.setScalar(0.5);
-      beacon.position.set(0, 2.7, 0);
+      beacon.position.set(0, THEME.isFestive ? 2.15 : 2.7, 0);
       beacon.userData.island = island;
       host.add(beacon);
       islandBeacons.push(beacon);
 
       const hit = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.9, 0.9, 3.4, 8),
+        new THREE.CylinderGeometry(0.9, 0.9, THEME.isFestive ? 2.2 : 3.4, 8),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      hit.position.set(0, 1.7, 0);
+      hit.position.set(0, THEME.isFestive ? 1.1 : 1.7, 0);
       hit.userData.island = island;
       host.add(hit);
       islandHits.push(hit);
@@ -747,8 +758,13 @@ async function boot(qualityName) {
       renderer.setSize(S, S, false);
       camera.aspect = 1;
       camera.fov = 42;
-      camera.position.set(2.35, 2.3, 6.7);
-      camera.lookAt(0, 1.95, 0);
+      if (THEME.isFestive) {
+        camera.position.set(3.5, 2.9, 7.5);
+        camera.lookAt(0, 2.15, 0);
+      } else {
+        camera.position.set(2.35, 2.3, 6.7);
+        camera.lookAt(0, 1.95, 0);
+      }
       camera.updateProjectionMatrix();
       if (composer) {
         composer.setPixelRatio(1);
@@ -796,6 +812,19 @@ async function boot(qualityName) {
 
   async function loadConfig() {
     const cfg = await api.get(apiBase + "/config");
+    // 子树按创建时的主题展示：圣诞树子树看圣诞树，新年祝福墙子树看钟楼，互不混用
+    if (treeSlug && cfg && cfg.theme && cfg.theme !== THEME.mode) {
+      const syncKey = "ct_theme_sync_" + treeSlug;
+      try {
+        if (!sessionStorage.getItem(syncKey)) {
+          sessionStorage.setItem(syncKey, "1");
+          localStorage.setItem("ct_view", cfg.theme);
+          sessionStorage.setItem("ct_skip_intro", "1");
+          location.reload();
+          return;
+        }
+      } catch (e) { /* 存储不可用时按当前主题继续 */ }
+    }
     if (treeSlug && cfg && cfg.needPassword && !sessionStorage.getItem("ct_view_" + treeSlug)) {
       // 密码门：验证通过后刷新进入
       ui.showPwdGate(async (pwd) => {
@@ -834,7 +863,7 @@ async function boot(qualityName) {
   }
 
   async function loadBlessings() {
-    const r = await api.get(apiBase + "/blessings");
+    const r = await api.get(apiBase + "/blessings?theme=" + encodeURIComponent(THEME.mode));
     if (r && r.items) {
       items = r.items;
       blessingCount = items.length;
@@ -992,8 +1021,9 @@ async function boot(qualityName) {
 
   let shotFrames = 0;
   let lastFrameAt = 0, perfT = 0, perfN = 0, shadowTick = 0, renderEma = 0;
-  // 星晕底座：沿用主题初始透明度（tree 0.8 / festive 0.86）做呼吸，不压过 bloom
-  const starHaloMat = tree.star && tree.star.halo && tree.star.halo.material ? tree.star.halo.material : null;
+  // 顶部光晕：圣诞树顶星 / 新年钟楼宝顶，做呼吸但不压过 bloom
+  const haloObj = landmark ? landmark.halo : (tree.star && tree.star.halo);
+  const starHaloMat = haloObj && haloObj.material ? haloObj.material : null;
   const starHaloBase = starHaloMat && typeof starHaloMat.opacity === "number" ? starHaloMat.opacity : 0.8;
   function tick(ts) {
     if (shotMode && shotFrames >= 4) return;   // 截图模式只渲染几帧
@@ -1020,18 +1050,17 @@ async function boot(qualityName) {
     if (Q.shadows && (shadowTick++ % 2 === 0)) renderer.shadowMap.needsUpdate = true;
 
     // 时间 uniform（与场景契约对齐：全部判空后再更新；缺失字段自动跳过）
-    tickUniform(tree.lights && tree.lights.mat, t);                          // 灯串
+    tickUniform(landmark ? landmark.lights : (tree.lights && tree.lights.mat), t); // 灯串（元旦钟楼无灯串 uniform）
     tickUniform(env.snow, t);                                                // 飘雪
     tickUniform(env.stars && (env.stars.material || env.stars), t);          // 星星
     tickUniform(env.sparkles && (env.sparkles.material || env.sparkles), t); // 地面微闪（可选，精致档）
     if (env.fireworks && typeof env.fireworks.update === "function") env.fireworks.update(t, dt); // 烟花粒子池（festive）
-    if (tree.star && tree.star.star) {
-      if (THEME.isFestive) {
-        // 元旦「福」星不整圈自转：正面始终朝默认机位（只做轻微缓摆），避免斜侧高光发白/背面镜像「福」
-        tree.star.star.rotation.y = Math.atan2(6.1, 8.38) + Math.sin(t * 0.55) * 0.08;
-      } else {
-        tree.star.star.rotation.y += dt * 0.6;
-      }
+    if (landmark) {
+      // 元旦钟楼：宝顶光晕呼吸 + 铜钟轻微摆动（跨年钟声的余韵）
+      if (starHaloMat) starHaloMat.opacity = Math.max(0, Math.min(1, starHaloBase + Math.sin(t * 1.8) * 0.14));
+      if (landmark.bell) landmark.bell.rotation.z = Math.sin(t * 0.6) * 0.012;
+    } else if (tree.star && tree.star.star) {
+      tree.star.star.rotation.y += dt * 0.6;
       if (starHaloMat) starHaloMat.opacity = Math.max(0, Math.min(1, starHaloBase + Math.sin(t * 1.8) * 0.14));
     }
 

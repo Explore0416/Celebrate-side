@@ -499,7 +499,7 @@ export function initApply(onSubmitApply) {
     btn.disabled = true; btn.textContent = "投递中…";
     let ok = false;
     try {
-      ok = await onSubmitApply({ name, contact, reason });
+      ok = await onSubmitApply({ name, contact, reason, theme: THEME.mode });
       if (ok) document.getElementById("applyModal").classList.remove("show");
     } catch (e) {
       toast("出了点小状况，再试一次吧 🙏");

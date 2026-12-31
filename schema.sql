@@ -1,4 +1,4 @@
--- 圣诞树 D1 数据库结构
+-- 圣诞树 / 新年祝福墙 D1 数据库结构（两套主题祝福按 theme 隔离）
 CREATE TABLE IF NOT EXISTS blessings (
   id TEXT PRIMARY KEY,
   type TEXT NOT NULL,
@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS blessings (
   avatar TEXT NOT NULL DEFAULT '⛄',
   hidden INTEGER NOT NULL DEFAULT 0,
   ts INTEGER NOT NULL,
-  tree_slug TEXT NOT NULL DEFAULT ''
+  tree_slug TEXT NOT NULL DEFAULT '',
+  theme TEXT NOT NULL DEFAULT 'tree'
 );
 CREATE INDEX IF NOT EXISTS idx_blessings_ts ON blessings(ts DESC);
 
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS applications (
   token TEXT UNIQUE NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
   slug TEXT,
+  theme TEXT NOT NULL DEFAULT 'tree',
   created INTEGER NOT NULL,
   decided INTEGER
 );
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS trees (
   view_password TEXT,
   only_hang_url TEXT,
   admin_password_hash TEXT,
+  theme TEXT NOT NULL DEFAULT 'tree',
   created INTEGER NOT NULL
 );
 

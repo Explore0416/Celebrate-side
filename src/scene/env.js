@@ -561,10 +561,10 @@ function buildProps(scene, Q, rng, theme, pal) {
     }
   }
 
-  /* ----- 礼物盒 / 红包（绕树底一圈） ----- */
+  /* ----- 礼物盒 / 红包（圣诞绕树底；元旦绕钟楼台基外圈，避开须弥座与灯笼柱） ----- */
   const giftRing = (i, n) => {
     const a = (i / n) * Math.PI * 2 + 0.45 + (rng() - 0.5) * 0.45;
-    const r = 1.96 + rng() * 0.55;
+    const r = (festive ? 3.55 : 1.96) + rng() * (festive ? 0.35 : 0.55);
     return { x: Math.cos(a) * r, z: Math.sin(a) * r, ry: rng() * Math.PI };
   };
   const addGift = (x, z, ry, w, h, body, ribbon, lidK = 1.06) => {
@@ -602,13 +602,11 @@ function buildProps(scene, Q, rng, theme, pal) {
       const w = 0.36 + rng() * 0.22, h = 0.26 + rng() * 0.18;
       addGift(p.x, p.z, p.ry, w, h, palettes[i][0], palettes[i][1]);
     }
-    // 竖式红包 3 只：在烫金福盒靠相机一侧（礼物环半径之外）排成一排斜靠，
-    // 首屏正对默认机位，不再被礼物环和福盒夹在缝里
-    // 每只：朱红封身 + 上方金色封口带 + 金色圆章，正面朝默认机位（ry≈0.6）
+    // 竖式红包 3 只：在钟楼台阶右前方斜排，避开台基与福盒，正面朝默认机位
     const envs = [
-      [2.08, 2.17, 0.55, -0.12],
-      [1.86, 2.40, 0.62, 0.10],
-      [1.61, 2.61, 0.68, -0.06],
+      [2.35, 2.85, 0.55, -0.12],
+      [2.12, 3.05, 0.62, 0.10],
+      [1.88, 3.25, 0.68, -0.06],
     ];
     envs.forEach(([ex, ez, ery, erz], idx) => {
       const w = 0.22, h = 0.30 + idx * 0.015;
@@ -627,14 +625,14 @@ function buildProps(scene, Q, rng, theme, pal) {
   const mesh = new THREE.Mesh(batch.build(), propsMat);
   group.add(mesh);
 
-  // 元旦：一只印烫金『福』的锦盒，摆在默认机位正前方树脚（红包摞靠在它左侧），单独贴图材质（+1 draw）
+  // 元旦：一只印烫金『福』的锦盒，摆在钟楼台阶右前方（红包斜靠其右侧），单独贴图材质（+1 draw）
   if (festive) {
     const w = 0.48, h = 0.42;
     const fuBox = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, w),
       new THREE.MeshStandardMaterial({ map: fuGiftTexture(), roughness: 0.5, metalness: 0.1 })
     );
-    fuBox.position.set(1.43, h / 2 + 0.02, 1.70);
+    fuBox.position.set(1.35, h / 2 + 0.02, 2.95);
     fuBox.rotation.y = 0.55;
     group.add(fuBox);
   }
@@ -832,7 +830,7 @@ function bannerNianTexture() {
 function buildBlessingWall(scene, rng, spots) {
   const RR = typeof rng === "function" ? rng : Math.random;
   const back = WALL_ARC.back, span = WALL_ARC.span;
-  const R = WALL_ARC.R + 0.09;                 // 墙板半径：挂点(4.35) 后方 0.09，木牌正面不穿模
+  const R = WALL_ARC.R + 0.16;                 // 墙板半径：挂点(4.35) 后方 0.16，木牌转向机位也不穿模
   const a0 = back - span / 2 - 0.09, a1 = back + span / 2 + 0.09;
   const batch = new MeshBatch();
   const BOX = new THREE.BoxGeometry(1, 1, 1);

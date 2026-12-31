@@ -8,6 +8,10 @@ const TREE_COOKIE = "ct_tree";
 const SESSION_DAYS = 7;
 const DEFAULT_NAME = "小星的圣诞树";
 const NOTIFY_TO = "helper@lightning-team.top";
+const THEMES = { tree: 1, festive: 1 };
+function pickTheme(v) { return THEMES[v] ? v : "tree"; }
+function titleSuffix(theme) { return theme === "festive" ? "的新年钟楼" : "的圣诞树"; }
+function defaultTitle(name, theme) { return (String(name || "小星").replace(/\s*(的圣诞树|的新年祝福墙|的祝福墙)$/, "").trim() || "小星") + titleSuffix(theme); }
 
 const enc = new TextEncoder();
 
@@ -126,10 +130,13 @@ function cleanText(v, max) {
 async function sendApplyNotify(env, app, origin) {
   const key = env.RESEND_API_KEY;
   if (!key) return { skipped: true };
+  const festive = pickTheme(app.theme) === "festive";
+  const label = festive ? "新年钟楼" : "圣诞树";
+  const ico = festive ? "🏮" : "🎄";
   const link = `${origin}/admin?approve=${app.token}`;
   const html = `
   <div style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;max-width:560px;margin:0 auto;background:#12162e;color:#fdf3dd;border-radius:16px;padding:28px;">
-    <h2 style="color:#f0c36c;margin:0 0 16px;">🎄 收到一份圣诞树申请</h2>
+    <h2 style="color:#f0c36c;margin:0 0 16px;">${ico} 收到一份${label}申请</h2>
     <p><b>申请人：</b>${app.name}</p>
     <p><b>联系方式：</b>${app.contact}</p>
     <p><b>理由：</b></p>
@@ -146,7 +153,7 @@ async function sendApplyNotify(env, app, origin) {
       body: JSON.stringify({
         from: "Christmas Tree <christmas-tree@lightning-team.top>",
         to: [NOTIFY_TO],
-        subject: "🎄 新的圣诞树申请：" + app.name,
+        subject: `${ico} 新的${label}申请：` + app.name,
         html,
       }),
     });
@@ -161,14 +168,34 @@ async function getTree(env, slug) {
   return env.DB.prepare("SELECT * FROM trees WHERE slug = ?").bind(slug).first();
 }
 
+/* ---------- 主题维度平滑迁移（旧库自动补齐 theme 列，旧祝福一律归圣诞树） ---------- */
+let themeMigrated = false;
+async function ensureThemeColumns(env) {
+  if (themeMigrated) return;
+  const adds = [
+    "ALTER TABLE blessings ADD COLUMN theme TEXT NOT NULL DEFAULT 'tree'",
+    "ALTER TABLE trees ADD COLUMN theme TEXT NOT NULL DEFAULT 'tree'",
+    "ALTER TABLE applications ADD COLUMN theme TEXT NOT NULL DEFAULT 'tree'",
+  ];
+  for (const sql of adds) {
+    try { await env.DB.prepare(sql).run(); } catch (e) { /* 列已存在 */ }
+  }
+  try { await env.DB.prepare("UPDATE blessings SET theme = 'tree' WHERE theme IS NULL OR theme = ''").run(); } catch (e) {}
+  try { await env.DB.prepare("UPDATE trees SET theme = 'tree' WHERE theme IS NULL OR theme = ''").run(); } catch (e) {}
+  try { await env.DB.prepare("UPDATE applications SET theme = 'tree' WHERE theme IS NULL OR theme = ''").run(); } catch (e) {}
+  themeMigrated = true;
+}
+
 /* ---------- 主路由 ---------- */
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+  const theme = pickTheme(url.searchParams.get("theme"));
 
   if (!env.DB) return err("D1 not bound", 500);
+  await ensureThemeColumns(env);
 
   try {
     /* ===== 公开接口 ===== */
@@ -187,15 +214,15 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
-    /* 群岛：公开的子树（3D 场景取前 8 棵，地图展示全部） */
+    /* 群岛：公开的同主题子树（3D 场景取前 8 个，地图展示全部） */
     if (method === "GET" && path === "/api/islands") {
       const rows = await env.DB.prepare(
         `SELECT t.slug, t.title, t.owner, t.need_password,
-                (SELECT COUNT(*) FROM blessings b WHERE b.tree_slug = t.slug AND b.hidden = 0) AS blessings
+                (SELECT COUNT(*) FROM blessings b WHERE b.tree_slug = t.slug AND b.theme = ? AND b.hidden = 0) AS blessings
            FROM trees t
-          WHERE t.public = 1 AND t.enabled = 1
+          WHERE t.public = 1 AND t.enabled = 1 AND t.theme = ?
           ORDER BY t.created DESC LIMIT 60`
-      ).all();
+      ).bind(theme, theme).all();
       const islands = (rows.results || []).map((r) => ({
         slug: r.slug,
         title: r.title,
@@ -206,9 +233,10 @@ export async function onRequest(context) {
       return json({ islands });
     }
 
-    /* 申请一棵圣诞树 */
+    /* 申请一棵圣诞树 / 一面新年祝福墙 */
     if (method === "POST" && path === "/api/apply") {
       const body = await request.json().catch(() => null);
+      const appTheme = pickTheme(body && body.theme);
       const name = cleanText(body && body.name, 20);
       const contact = cleanText(body && body.contact, 60);
       const reason = cleanText(body && body.reason, 300);
@@ -226,11 +254,12 @@ export async function onRequest(context) {
         id: "ap_" + randHex(8),
         name, contact, reason,
         token: randHex(16),
+        theme: appTheme,
         created: Date.now(),
       };
       await env.DB.prepare(
-        "INSERT INTO applications (id, name, contact, reason, token, status, created) VALUES (?, ?, ?, ?, ?, 'pending', ?)"
-      ).bind(app.id, app.name, app.contact, app.reason, app.token, app.created).run();
+        "INSERT INTO applications (id, name, contact, reason, token, status, theme, created) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
+      ).bind(app.id, app.name, app.contact, app.reason, app.token, appTheme, app.created).run();
       const mail = await sendApplyNotify(env, app, url.origin);
       return json({ ok: true, mailed: !!mail.ok });
     }
@@ -240,15 +269,15 @@ export async function onRequest(context) {
       const admin = await isAdmin(request, settings);
       let rows;
       if (admin) {
-        rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = '' ORDER BY ts DESC LIMIT 300").all();
+        rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = '' AND theme = ? ORDER BY ts DESC LIMIT 300").bind(theme).all();
       } else {
-        rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = '' AND hidden = 0 ORDER BY ts DESC LIMIT 300").all();
+        rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = '' AND theme = ? AND hidden = 0 ORDER BY ts DESC LIMIT 300").bind(theme).all();
       }
       const items = (rows.results || []).map((r) => ({ ...r, hidden: !!r.hidden }));
       const stat = await env.DB.prepare(
-        "SELECT COUNT(*) AS total, COALESCE(SUM(hidden), 0) AS hidden FROM blessings WHERE tree_slug = ''"
-      ).first();
-      return json({ items, counts: { total: stat.total || 0, hidden: stat.hidden || 0 } });
+        "SELECT COUNT(*) AS total, COALESCE(SUM(hidden), 0) AS hidden FROM blessings WHERE tree_slug = '' AND theme = ?"
+      ).bind(theme).first();
+      return json({ theme, items, counts: { total: stat.total || 0, hidden: stat.hidden || 0 } });
     }
 
     if (method === "POST" && path === "/api/blessings") {
@@ -256,8 +285,10 @@ export async function onRequest(context) {
       if (!s.enabled) return err("activity_disabled", 403);
       const body = await request.json().catch(() => null);
       if (!body) return err("bad_request");
-      // 挂件类型白名单：santa/bell/card 为历史数据，lantern/fu/letter 为元旦三挂件
-      const type = ["santa", "bell", "card", "lantern", "fu", "letter"].includes(body.type) ? body.type : null;
+      const postTheme = pickTheme(body.theme);
+      // 两套主题挂件互不混用：tree=santa/bell/card，festive=lantern/fu/letter
+      const allowedTypes = postTheme === "festive" ? ["lantern", "fu", "letter"] : ["santa", "bell", "card"];
+      const type = allowedTypes.includes(body.type) ? body.type : null;
       const text = cleanText(body.text, 120);
       const nickname = cleanText(body.nickname, 16);
       let avatar = typeof body.avatar === "string" && body.avatar.length <= 24 ? body.avatar : "⛄";
@@ -267,15 +298,15 @@ export async function onRequest(context) {
       if (!type || !text || !nickname) return err("bad_request");
       // 防连点：同一个人 60 秒内重复挂同一句话才拦，过后可以再挂
       const recent = await env.DB.prepare(
-        "SELECT text, nickname FROM blessings WHERE tree_slug = '' AND ts > ? ORDER BY ts DESC LIMIT 5"
-      ).bind(Date.now() - 60 * 1000).all();
+        "SELECT text, nickname FROM blessings WHERE tree_slug = '' AND theme = ? AND ts > ? ORDER BY ts DESC LIMIT 5"
+      ).bind(postTheme, Date.now() - 60 * 1000).all();
       if ((recent.results || []).some((r) => r.text === text && r.nickname === nickname)) {
         return err("duplicate", 429);
       }
-      const item = { id: "b_" + randHex(8), type, text, nickname, avatar, question, hidden, ts: Date.now() };
+      const item = { id: "b_" + randHex(8), type, text, nickname, avatar, question, hidden, ts: Date.now(), theme: postTheme };
       await env.DB.prepare(
-        "INSERT INTO blessings (id, type, text, question, nickname, avatar, hidden, ts, tree_slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '')"
-      ).bind(item.id, item.type, item.text, item.question, item.nickname, item.avatar, item.hidden, item.ts).run();
+        "INSERT INTO blessings (id, type, text, question, nickname, avatar, hidden, ts, tree_slug, theme) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)"
+      ).bind(item.id, item.type, item.text, item.question, item.nickname, item.avatar, item.hidden, item.ts, postTheme).run();
       return json({ item: { ...item, hidden: !!item.hidden } });
     }
 
@@ -321,6 +352,7 @@ export async function onRequest(context) {
       if (method === "GET" && sub === "/config") {
         return json({
           slug, title: tree.title, owner: tree.owner,
+          theme: pickTheme(tree.theme),
           enabled: !!tree.enabled,
           public: !!tree.public,
           needPassword: !!tree.need_password,
@@ -328,29 +360,30 @@ export async function onRequest(context) {
         });
       }
 
-      /* 公开：该树祝福（管理员可见隐藏项） */
+      /* 公开：该树祝福（管理员可见隐藏项；按主题隔离） */
       if (method === "GET" && sub === "/blessings") {
         const admin = (await isTreeAdmin(request, slug, settings)) || (await isAdmin(request, settings));
         let rows;
         if (admin) {
-          rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = ? ORDER BY ts DESC LIMIT 300").bind(slug).all();
+          rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = ? AND theme = ? ORDER BY ts DESC LIMIT 300").bind(slug, theme).all();
         } else {
-          rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = ? AND hidden = 0 ORDER BY ts DESC LIMIT 300").bind(slug).all();
+          rows = await env.DB.prepare("SELECT * FROM blessings WHERE tree_slug = ? AND theme = ? AND hidden = 0 ORDER BY ts DESC LIMIT 300").bind(slug, theme).all();
         }
         const items = (rows.results || []).map((r) => ({ ...r, hidden: !!r.hidden }));
         const stat = await env.DB.prepare(
-          "SELECT COUNT(*) AS total, COALESCE(SUM(hidden), 0) AS hidden FROM blessings WHERE tree_slug = ?"
-        ).bind(slug).first();
-        return json({ items, counts: { total: stat.total || 0, hidden: stat.hidden || 0 } });
+          "SELECT COUNT(*) AS total, COALESCE(SUM(hidden), 0) AS hidden FROM blessings WHERE tree_slug = ? AND theme = ?"
+        ).bind(slug, theme).first();
+        return json({ theme, items, counts: { total: stat.total || 0, hidden: stat.hidden || 0 } });
       }
 
-      /* 公开：挂祝福（树级） */
+      /* 公开：挂祝福（树级；按主题隔离） */
       if (method === "POST" && sub === "/blessings") {
         if (!tree.enabled) return err("activity_disabled", 403);
         const body = await request.json().catch(() => null);
         if (!body) return err("bad_request");
-        // 挂件类型白名单：santa/bell/card 为历史数据，lantern/fu/letter 为元旦三挂件
-      const type = ["santa", "bell", "card", "lantern", "fu", "letter"].includes(body.type) ? body.type : null;
+        const postTheme = pickTheme(body.theme);
+        const allowedTypes = postTheme === "festive" ? ["lantern", "fu", "letter"] : ["santa", "bell", "card"];
+        const type = allowedTypes.includes(body.type) ? body.type : null;
         const text = cleanText(body.text, 120);
         const nickname = cleanText(body.nickname, 16);
         let avatar = typeof body.avatar === "string" && body.avatar.length <= 24 ? body.avatar : "⛄";
@@ -360,15 +393,15 @@ export async function onRequest(context) {
         if (!type || !text || !nickname) return err("bad_request");
         // 防连点：同一个人 60 秒内重复挂同一句话才拦，过后可以再挂
         const recent = await env.DB.prepare(
-          "SELECT text, nickname FROM blessings WHERE tree_slug = ? AND ts > ? ORDER BY ts DESC LIMIT 5"
-        ).bind(slug, Date.now() - 60 * 1000).all();
+          "SELECT text, nickname FROM blessings WHERE tree_slug = ? AND theme = ? AND ts > ? ORDER BY ts DESC LIMIT 5"
+        ).bind(slug, postTheme, Date.now() - 60 * 1000).all();
         if ((recent.results || []).some((r) => r.text === text && r.nickname === nickname)) {
           return err("duplicate", 429);
         }
-        const item = { id: "b_" + randHex(8), type, text, nickname, avatar, question, hidden, ts: Date.now() };
+        const item = { id: "b_" + randHex(8), type, text, nickname, avatar, question, hidden, ts: Date.now(), theme: postTheme };
         await env.DB.prepare(
-          "INSERT INTO blessings (id, type, text, question, nickname, avatar, hidden, ts, tree_slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(item.id, item.type, item.text, item.question, item.nickname, item.avatar, item.hidden, item.ts, slug).run();
+          "INSERT INTO blessings (id, type, text, question, nickname, avatar, hidden, ts, tree_slug, theme) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(item.id, item.type, item.text, item.question, item.nickname, item.avatar, item.hidden, item.ts, slug, postTheme).run();
         return json({ item: { ...item, hidden: !!item.hidden } });
       }
 
@@ -396,8 +429,8 @@ export async function onRequest(context) {
 
       if (method === "GET" && sub === "/admin/overview") {
         const items = await env.DB.prepare(
-          "SELECT * FROM blessings WHERE tree_slug = ? ORDER BY ts DESC LIMIT 500"
-        ).bind(slug).all();
+          "SELECT * FROM blessings WHERE tree_slug = ? AND theme = ? ORDER BY ts DESC LIMIT 500"
+        ).bind(slug, theme).all();
         const list = (items.results || []).map((r) => ({ ...r, hidden: !!r.hidden }));
         const today = cnToday();
         const todayRow = await env.DB.prepare("SELECT count FROM visits WHERE day = ?").bind(today).first();
@@ -405,7 +438,7 @@ export async function onRequest(context) {
         const todayTs0 = Date.parse(today + "T00:00:00+08:00");
         return json({
           tree: {
-            slug, title: tree.title, owner: tree.owner, enabled: !!tree.enabled,
+            slug, title: tree.title, owner: tree.owner, theme: pickTheme(tree.theme), enabled: !!tree.enabled,
             public: !!tree.public, needPassword: !!tree.need_password,
             hasViewPassword: !!tree.view_password, onlyHangUrl: tree.only_hang_url || null,
           },
@@ -486,16 +519,17 @@ export async function onRequest(context) {
 
       if (method === "GET" && path === "/api/admin/overview") {
         const items = await env.DB.prepare(
-          "SELECT * FROM blessings WHERE tree_slug = '' ORDER BY ts DESC LIMIT 500"
-        ).all();
+          "SELECT * FROM blessings WHERE tree_slug = '' AND theme = ? ORDER BY ts DESC LIMIT 500"
+        ).bind(theme).all();
         const list = (items.results || []).map((r) => ({ ...r, hidden: !!r.hidden }));
         const today = cnToday();
         const todayRow = await env.DB.prepare("SELECT count FROM visits WHERE day = ?").bind(today).first();
         const totalRow = await env.DB.prepare("SELECT count FROM visits WHERE day = 'total'").first();
         const todayTs0 = Date.parse(today + "T00:00:00+08:00");
         const apps = await env.DB.prepare("SELECT * FROM applications ORDER BY created DESC LIMIT 100").all();
-        const trees = await env.DB.prepare("SELECT slug, owner, title, enabled, public, need_password, created FROM trees ORDER BY created DESC LIMIT 100").all();
+        const trees = await env.DB.prepare("SELECT slug, owner, title, enabled, public, need_password, theme, created FROM trees ORDER BY created DESC LIMIT 100").all();
         return json({
+          theme,
           settings: { name: settings.name, enabled: settings.enabled },
           stats: {
             visitsTotal: totalRow ? totalRow.count : 0,
@@ -540,10 +574,11 @@ export async function onRequest(context) {
         if (app.status === "approved") return err("already_approved", 409);
         const slug = "tree-" + randHex(4);
         const password = randPassword(8);
-        const title = `${app.name} 的圣诞树`;
+        const appTheme = pickTheme(app.theme);
+        const title = defaultTitle(app.name, appTheme);
         await env.DB.prepare(
-          "INSERT INTO trees (slug, owner, contact, title, enabled, public, need_password, view_password, only_hang_url, admin_password_hash, created) VALUES (?, ?, ?, ?, 1, 1, 0, '', '', ?, ?)"
-        ).bind(slug, app.name, app.contact, title, await sha256Hex(password), Date.now()).run();
+          "INSERT INTO trees (slug, owner, contact, title, enabled, public, need_password, view_password, only_hang_url, admin_password_hash, theme, created) VALUES (?, ?, ?, ?, 1, 1, 0, '', '', ?, ?, ?)"
+        ).bind(slug, app.name, app.contact, title, await sha256Hex(password), appTheme, Date.now()).run();
         await env.DB.prepare(
           "UPDATE applications SET status = 'approved', slug = ?, decided = ? WHERE id = ?"
         ).bind(slug, Date.now(), appId).run();
@@ -551,6 +586,7 @@ export async function onRequest(context) {
           ok: true,
           slug,
           password,
+          theme: appTheme,
           adminLink: `${url.origin}/admin?t=${slug}`,
           treeLink: `${url.origin}/t/${slug}`,
         });

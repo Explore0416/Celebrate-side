@@ -86,9 +86,13 @@
 
     </section>
 
-    <!-- 祝福列表 -->
+    <!-- 祝福列表（按主题分开，互不混用） -->
     <section class="admin-card">
       <h2>所有祝福 💌</h2>
+      <div class="filter-row" id="themeRow" style="display:none">
+        <button class="t-chip active" data-theme="tree">🎄 圣诞树祝福</button>
+        <button class="t-chip" data-theme="festive">🏮 新年钟楼</button>
+      </div>
       <div class="filter-row">
         <button class="f-chip active" data-f="all">全部</button>
         <button class="f-chip" data-f="normal">公开</button>
