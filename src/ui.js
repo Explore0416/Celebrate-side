@@ -162,7 +162,7 @@ export function initUI(opts) {
 
   $("#btnBless").addEventListener("click", () => {
     if (document.body.classList.contains("activity-off")) {
-      toast("活动暂时没有开启，先看看树吧 🌙");
+      toast((THEME.isFestive ? COPY.festive : COPY.tree).activityOff.replace(/^🌙\s*/, "") + " 🌙");
       return;
     }
     openBless();
@@ -455,7 +455,7 @@ export function openDetail(item, opts = {}) {
   else q.style.display = "none";
   const lock = $("#detailLock");
   if (item.hidden) {
-    lock.textContent = opts.isAdmin ? "🔒 小秘密 · 只有你能看到" : "🔒 这是 TA 的小秘密，只有树主人能看到";
+    lock.textContent = opts.isAdmin ? "🔒 小秘密 · 只有你能看到" : (THEME.isFestive ? COPY.festive : COPY.tree).lockOther;
     lock.style.display = "";
   } else lock.style.display = "none";
   modal.classList.add("show");
@@ -521,7 +521,7 @@ export function showPwdGate(verify) {
     btn.disabled = true; btn.textContent = "验证中…";
     const ok = await verify(pwd);
     btn.disabled = false; btn.textContent = "进入";
-    if (!ok) document.getElementById("treePwdErr").textContent = "密码不对哦，问问树主人吧 🙈";
+    if (!ok) document.getElementById("treePwdErr").textContent = (THEME.isFestive ? COPY.festive : COPY.tree).pwdErr;
   };
   document.getElementById("treePwdGo").addEventListener("click", go);
   document.getElementById("treePwd").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });

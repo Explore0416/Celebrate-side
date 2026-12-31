@@ -32,16 +32,16 @@
 <!-- 主题切换：文字/悬浮提示由 main.js 按当前模式改（festive ⇄ tree），初始值按 festive 模式 -->
 <button id="btnTheme" class="chip theme-chip" title="切换回圣诞树">🎄 圣诞树</button>
 <div id="islandTip"></div>
-<div id="onlyHangBar" style="display:none">📎 这棵树只接受祝福挂载，完整祝福请前往 <a id="onlyHangLink" target="_blank" rel="noopener">查看页面</a> 查看</div>
+<div id="onlyHangBar" style="display:none"><span id="onlyHangPrefix">📎 这棵树只接受祝福挂载，完整祝福请前往 </span><a id="onlyHangLink" target="_blank" rel="noopener">查看页面</a> 查看</div>
 
 <div id="bootLoader">
   <div class="boot-flake">❄</div>
-  <p>正在点亮小树…</p>
+  <p id="bootLoaderText">正在点亮小树…</p>
 </div>
 
 <div id="pwdGate" class="overlay">
   <div class="mode-box" style="text-align:center">
-    <h2>这棵树设置了查看密码 🔐</h2>
+    <h2 id="pwdGateTitle">这棵树设置了查看密码 🔐</h2>
     <div class="pwd-box">
       <input type="password" id="treePwd" placeholder="输入查看密码" autocomplete="off">
       <button id="treePwdGo" class="primary">进入</button>
@@ -53,7 +53,7 @@
 <!-- 模式选择 -->
 <div id="modeOverlay" class="overlay">
   <div class="mode-box">
-    <h2>选一种看法吧 🎄</h2>
+    <h2 id="modeTitle">选一种看法吧 🎄</h2>
     <div class="mode-cards">
       <button id="modeBalanced" class="mode-card">
         <span class="mode-emoji">🌿</span>
@@ -105,7 +105,7 @@
         <input type="checkbox" id="hiddenCheck">
         <b>🔒 仅 TA 可看</b>
       </span>
-      <span class="tip">勾选后这条会变成小秘密，只有树主人能看到</span>
+      <span class="tip" id="hiddenTip">勾选后这条会变成小秘密，只有树主人能看到</span>
     </label>
 
     <button id="blessSubmit" class="primary big">挂上树 🎄</button>

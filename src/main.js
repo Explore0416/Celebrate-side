@@ -254,6 +254,19 @@ function applyThemeChrome() {
   const applyBtnInit = document.getElementById("btnApply");
   if (applyBtnInit) applyBtnInit.textContent = copy.applyBtn;
 
+  // 细节文案主题化：活动关闭 / 只挂位 / 加载遮罩 / 密码门 / 画质选择 / 仅TA可看 / 申请理由 / 回主页按钮
+  const setTxt = (id, txt) => { const el = document.getElementById(id); if (el && txt) el.textContent = txt; };
+  setTxt("activityOff", copy.activityOff);
+  setTxt("onlyHangPrefix", copy.onlyHang);
+  setTxt("bootLoaderText", copy.loader);
+  setTxt("pwdGateTitle", copy.pwdTitle);
+  setTxt("modeTitle", copy.modeTitle);
+  setTxt("hiddenTip", copy.hiddenTip);
+  const reasonEl = document.getElementById("applyReason");
+  if (reasonEl && copy.applyReasonPh) reasonEl.setAttribute("placeholder", copy.applyReasonPh);
+  const homeBtn = document.getElementById("btnHome");
+  if (homeBtn) { homeBtn.title = copy.homeTitle; homeBtn.textContent = copy.homeIcon; }
+
   // #btnTheme：festive 点击写入 ct_view='tree' 切回圣诞树；tree 点击切到祝福墙（随后刷新）
   let btn = document.getElementById("btnTheme");
   if (!btn) {
@@ -377,7 +390,8 @@ function loadIslands() {
       islands.push(...r.islands.filter((it) => it.slug !== treeSlug));
       const badge = $("#btnMap");
       badge.dataset.n = String(islands.length);
-      badge.title = islands.length ? `群岛地图 · ${islands.length} 棵别人的圣诞树` : "群岛地图";
+      const _copy = THEME.isFestive ? COPY.festive : COPY.tree;
+      badge.title = islands.length ? _copy.islandBadge(islands.length) : "群岛地图";
       if (syncScene) syncScene();
       return islands;
     })
@@ -387,7 +401,7 @@ function loadIslands() {
 function mapPayload() {
   return {
     islands: treeSlug
-      ? [{ slug: "", href: "/", title: mainTreeName ? (THEME.isFestive ? festiveTitle(mainTreeName) : mainTreeName) : (THEME.isFestive ? "主祝福墙" : "主圣诞树"), meta: "点这里回主树", owner: "", blessings: 0, needPassword: false }, ...islands]
+      ? [{ slug: "", href: "/", title: mainTreeName ? (THEME.isFestive ? festiveTitle(mainTreeName) : mainTreeName) : (THEME.isFestive ? "主祝福墙" : "主圣诞树"), meta: (THEME.isFestive ? COPY.festive : COPY.tree).backHomeMeta, owner: "", blessings: 0, needPassword: false }, ...islands]
       : islands,
     current: { slug: treeSlug, title: currentTitle && THEME.isFestive ? festiveTitle(currentTitle) : currentTitle },
     canApply: !treeSlug,
@@ -450,7 +464,7 @@ if (!chosenQuality && !isMobile) {
   const qualityName = (chosenQuality || "balanced") === "refined" ? "refined" : "balanced";
   boot(qualityName).catch((e) => {
     console.error("启动失败:", e);
-    bootFail("小树没点亮成功，点一下刷新试试 🔄");
+    bootFail((THEME.isFestive ? COPY.festive : COPY.tree).bootFail1);
   });
   // 兜底：任何环节卡住都不要无限转圈
   setTimeout(() => {
@@ -475,7 +489,7 @@ async function boot(qualityName) {
   window.__bootStage = "start";
   if (!checkWebGL()) {
     window.__bootStage = "no-webgl";
-    bootFail("这个浏览器画不出 3D 小树 🌙 换个浏览器或打开硬件加速再试试", "no-webgl");
+    bootFail((THEME.isFestive ? COPY.festive : COPY.tree).bootFail2, "no-webgl");
     return;
   }
   // 克隆一份本档配置，软渲染兜底/阴影档位归一化只影响本次运行
@@ -881,7 +895,7 @@ async function boot(qualityName) {
     if (hit) {
       focusOnCard(hit);
       if (onlyHangUrl) {
-        toast("这棵树只接受祝福挂载，完整祝福请前往查看页面 📎");
+        toast((THEME.isFestive ? COPY.festive : COPY.tree).onlyHangToast);
       } else {
         // wall：挂在祝福墙上的心愿木牌 → 弹层显示「心愿木牌」副题
         openDetail(hit.item, { isAdmin, wall: !!hit.wall });
