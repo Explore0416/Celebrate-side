@@ -88,7 +88,7 @@ async function loadOverview() {
     if (MODE === "tree") {
       curTree = r.tree;
       renderTreeSettings(r.tree);
-      $("#dashTitle").textContent = "🎄 " + (r.tree.title || "我的圣诞树");
+      $("#dashTitle").textContent = (theme === "festive" ? "🏮 " : "🎄 ") + (r.tree.title || "我的圣诞树");
     } else {
       if (document.activeElement !== $("#setName")) $("#setName").value = r.settings.name;
       $("#setEnabled").checked = r.settings.enabled;
@@ -100,7 +100,8 @@ async function loadOverview() {
     allItems = r.items;
     const trow = $("#themeRow");
     if (trow) {
-      trow.style.display = MODE === "tree" ? "none" : "";
+      // 主子树都支持双主题：圣诞树祝福与新年钟楼祝福分开展示，切换查看各主题的数据
+      trow.style.display = "";
       $$(".t-chip").forEach((b) => b.classList.toggle("active", b.dataset.theme === theme));
     }
     renderList();
@@ -152,7 +153,7 @@ function renderTrees() {
   }
   el.innerHTML = trees.map((t) => `
     <div class="tree-item" data-slug="${esc(t.slug)}">
-      <div class="app-head"><b>${esc(t.title)}</b><span class="st">${t.theme === "festive" ? "🏮" : "🎄"} ${t.enabled ? "🟢 开放" : "🔒 关闭"}${t.public ? " · 群岛" : " · 仅链接"}${t.need_password ? " · 🔐" : ""}</span></div>
+      <div class="app-head"><b>${esc(t.title)}</b><span class="st">🎄🏮 双主题 ${t.enabled ? "🟢 开放" : "🔒 关闭"}${t.public ? " · 群岛" : " · 仅链接"}${t.need_password ? " · 🔐" : ""}</span></div>
       <div class="app-line">by ${esc(t.owner)} · <a href="/t/${esc(t.slug)}" target="_blank">/t/${esc(t.slug)}</a> · <a href="/admin?t=${esc(t.slug)}" target="_blank">后台</a></div>
       <div class="app-actions"><button class="del" data-deltree="${esc(t.slug)}">删除这棵树</button></div>
     </div>
@@ -324,7 +325,7 @@ $("#saveSettings").addEventListener("click", async () => {
       const oh = $("#setOnlyHang").value.trim();
       body.onlyHangUrl = oh || null;
       const r = await req(`/api/t/${treeSlug}/admin/settings`, { method: "PUT", body: JSON.stringify(body) });
-      $("#dashTitle").textContent = "🎄 " + (r.tree && r.tree.title ? r.tree.title : name);
+      $("#dashTitle").textContent = (theme === "festive" ? "🏮 " : "🎄 ") + (r.tree && r.tree.title ? r.tree.title : name);
     } else {
       await req("/api/admin/settings", {
         method: "PUT",

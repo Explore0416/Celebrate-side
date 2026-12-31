@@ -228,10 +228,18 @@ function tickUniform(mat, t) {
   if (mat && mat.uniforms && mat.uniforms.uTime) mat.uniforms.uTime.value = t;
 }
 
-/* 新年模式主标题：沿用主人名模板换后缀（『{主人名}的新年钟楼』） */
+/* 主标题：沿用主人名模板换后缀（『{主人名}的新年钟楼』/『{主人名}的圣诞树』） */
 function festiveTitle(name) {
   const base = String(name || "").replace(/\s*(的圣诞树|的祝福墙|的新年祝福墙|的新年钟楼)$/, "").trim() || "小星";
   return base + "的新年钟楼";
+}
+function treeTitle(name) {
+  const base = String(name || "").replace(/\s*(的圣诞树|的祝福墙|的新年祝福墙|的新年钟楼)$/, "").trim() || "小星";
+  return base + "的圣诞树";
+}
+/* 按当前主题取展示标题：所有树（主树与子树）都支持圣诞/元旦双主题 */
+function themedTitle(name) {
+  return THEME.isFestive ? festiveTitle(name) : treeTitle(name);
 }
 
 /* ---------- UI 接线：右上角主题按钮 + 题字（design.copy） ---------- */
@@ -240,7 +248,7 @@ function applyThemeChrome() {
 
   // 首屏题字/副标题先按当前主题落位（自定义主人名等 loadConfig 回来再覆盖），避免树/墙文案错位闪一下
   const h1 = document.getElementById("treeTitle");
-  if (h1) h1.textContent = THEME.isFestive ? festiveTitle(DEFAULT_NAME) : DEFAULT_NAME;
+  if (h1) h1.textContent = themedTitle(DEFAULT_NAME);
   document.title = h1 ? h1.textContent : document.title;
   const sub = document.getElementById("treeSub");
   if (sub && THEME.isFestive) sub.textContent = COPY.festive.sub;
@@ -391,7 +399,10 @@ function loadIslands() {
     .then((r) => {
       if (!r || !Array.isArray(r.islands)) return islands;
       islands.length = 0;
-      islands.push(...r.islands.filter((it) => it.slug !== treeSlug));
+      // 所有公开子树都支持双主题：标题随当前主题显示（圣诞树 / 新年钟楼）
+      islands.push(...r.islands
+        .filter((it) => it.slug !== treeSlug)
+        .map((it) => ({ ...it, title: themedTitle(it.title) })));
       const badge = $("#btnMap");
       badge.dataset.n = String(islands.length);
       const _copy = THEME.isFestive ? COPY.festive : COPY.tree;
@@ -405,9 +416,9 @@ function loadIslands() {
 function mapPayload() {
   return {
     islands: treeSlug
-      ? [{ slug: "", href: "/", title: mainTreeName ? (THEME.isFestive ? festiveTitle(mainTreeName) : mainTreeName) : (THEME.isFestive ? "主新年钟楼" : "主圣诞树"), meta: (THEME.isFestive ? COPY.festive : COPY.tree).backHomeMeta, owner: "", blessings: 0, needPassword: false }, ...islands]
+      ? [{ slug: "", href: "/", title: mainTreeName ? themedTitle(mainTreeName) : (THEME.isFestive ? "主新年钟楼" : "主圣诞树"), meta: (THEME.isFestive ? COPY.festive : COPY.tree).backHomeMeta, owner: "", blessings: 0, needPassword: false }, ...islands]
       : islands,
-    current: { slug: treeSlug, title: currentTitle && THEME.isFestive ? festiveTitle(currentTitle) : currentTitle },
+    current: { slug: treeSlug, title: currentTitle ? themedTitle(currentTitle) : currentTitle },
     canApply: !treeSlug,
   };
 }
@@ -812,19 +823,7 @@ async function boot(qualityName) {
 
   async function loadConfig() {
     const cfg = await api.get(apiBase + "/config");
-    // 子树按创建时的主题展示：圣诞树子树看圣诞树，新年祝福墙子树看钟楼，互不混用
-    if (treeSlug && cfg && cfg.theme && cfg.theme !== THEME.mode) {
-      const syncKey = "ct_theme_sync_" + treeSlug;
-      try {
-        if (!sessionStorage.getItem(syncKey)) {
-          sessionStorage.setItem(syncKey, "1");
-          localStorage.setItem("ct_view", cfg.theme);
-          sessionStorage.setItem("ct_skip_intro", "1");
-          location.reload();
-          return;
-        }
-      } catch (e) { /* 存储不可用时按当前主题继续 */ }
-    }
+    // 子树与主树一致：按日期窗口/手动偏好自动进入圣诞树或新年钟楼，不再锁在创建时的主题
     if (treeSlug && cfg && cfg.needPassword && !sessionStorage.getItem("ct_view_" + treeSlug)) {
       // 密码门：验证通过后刷新进入
       ui.showPwdGate(async (pwd) => {
@@ -843,8 +842,8 @@ async function boot(qualityName) {
     const rawName = (cfg && cfg.title) || (cfg && cfg.name) || DEFAULT_NAME;
     currentTitle = rawName;
     currentOwner = (cfg && cfg.owner) || null;
-    // 题字：festive 主标题沿用主人名模板换后缀（『{主人名}的新年祝福墙』），副标题按 design.copy
-    const shownName = THEME.isFestive ? festiveTitle(rawName) : rawName;
+    // 题字：主标题按当前主题换后缀（『{主人名}的新年钟楼』/『{主人名}的圣诞树』）
+    const shownName = themedTitle(rawName);
     document.title = shownName;
     $("#treeTitle").textContent = shownName;
     if (THEME.isFestive) {

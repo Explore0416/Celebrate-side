@@ -154,6 +154,18 @@ function readSavedView() {
   try { return localStorage.getItem(VIEW_KEY); } catch (e) { return null; } // 隐私模式/禁用存储
 }
 
+/* 旧版曾为「子树按创建主题展示」强制把 ct_view 写成 tree，会让访客在元旦窗口仍被钉在圣诞树。
+ * 升级后首次运行释放一次旧记忆（之后手动切换仍正常记住），所有树统一按日期窗口自动进入元旦。 */
+const VIEW_VER_KEY = "ct_view_ver";
+const VIEW_VER = "2";
+function releaseLegacyViewLock() {
+  try {
+    if (localStorage.getItem(VIEW_VER_KEY) === VIEW_VER) return;
+    localStorage.removeItem(VIEW_KEY);
+    localStorage.setItem(VIEW_VER_KEY, VIEW_VER);
+  } catch (e) { /* 存储不可用时忽略 */ }
+}
+
 /** 当前判定用日期：URL ?date= 覆盖（验收）→ 本机日期；source 标明来源 */
 function currentDate() {
   let override = null;
@@ -162,6 +174,7 @@ function currentDate() {
 }
 
 function detectTheme() {
+  releaseLegacyViewLock();
   const cur = currentDate();
   const date = cur.date;
   const seasonal = inFestiveWindow(date);          // 仅按日期窗口
@@ -192,6 +205,7 @@ function detectTheme() {
  */
 export function switchView(targetMode) {
   try {
+    localStorage.setItem(VIEW_VER_KEY, VIEW_VER);
     if (targetMode === "tree") {
       localStorage.setItem(VIEW_KEY, VIEW_TREE);
     } else if (inFestiveWindow(currentDate().date)) {

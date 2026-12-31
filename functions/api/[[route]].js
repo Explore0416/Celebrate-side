@@ -214,15 +214,15 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
-    /* 群岛：公开的同主题子树（3D 场景取前 8 个，地图展示全部） */
+    /* 群岛：所有公开子树都支持双主题（与主树一致）；祝福数按当前主题统计 */
     if (method === "GET" && path === "/api/islands") {
       const rows = await env.DB.prepare(
         `SELECT t.slug, t.title, t.owner, t.need_password,
                 (SELECT COUNT(*) FROM blessings b WHERE b.tree_slug = t.slug AND b.theme = ? AND b.hidden = 0) AS blessings
            FROM trees t
-          WHERE t.public = 1 AND t.enabled = 1 AND t.theme = ?
+          WHERE t.public = 1 AND t.enabled = 1
           ORDER BY t.created DESC LIMIT 60`
-      ).bind(theme, theme).all();
+      ).bind(theme).all();
       const islands = (rows.results || []).map((r) => ({
         slug: r.slug,
         title: r.title,
