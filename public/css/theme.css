@@ -1,0 +1,38 @@
+/* 新年祝福墙 · 主题皮肤（暖红金 · 灯笼 · 烟火夜）
+ *
+ * 用法：<html data-ny-mode="festive"> 时整体换肤（main.js 的主题引擎按日期/手动切换写入该属性）。
+ * - 下面 12 个 --ny-* 变量名与设计稿逐字一致，数值也按设计稿；
+ * - 圣诞夜默认值在 style.css 的 :root 里，本文件只在 festive 下覆盖；
+ * - --ui-* 是跟随色板的界面派生色（面板/输入框/浮层底色），只在 festive 下给一套暖红版本，
+ *   圣诞夜版本同样在 style.css 的 :root 里。 */
+
+:root[data-ny-mode="festive"] {
+  /* ---------- 设计稿色板 ---------- */
+  --ny-night: #2b1119;                          /* 夜空顶色与页面底色·深酒红 */
+  --ny-ink: #1a0a10;                            /* 渐变最深端·遮罩与暗角 */
+  --ny-horizon: #7e2b33;                        /* 天际线暖红·烟花余晖渐变端 */
+  --ny-panel: rgba(43, 21, 27, 0.74);           /* 弹窗与工具栏毛玻璃底 */
+  --ny-panel-border: rgba(255, 213, 132, 0.24); /* 面板暖金描边 */
+  --ny-red: #e0432e;                            /* 朱砂红·主按钮/灯笼面/帘头 */
+  --ny-red-deep: #a92720;                       /* 深红·信笺描边/灯笼暗部/福牌底 */
+  --ny-gold: #f0bd63;                           /* 灯笼金·描边/福字/灯串暖光 */
+  --ny-glow: #ffc987;                           /* 高亮暖光·hover/光晕中心/bloom 阈值色 */
+  --ny-cream: #fff5df;                          /* 米白·信笺纸面/海报底卡 */
+  --ny-text: #fcf0d8;                           /* 正文 */
+  --ny-text-dim: #d7b39c;                       /* 次级文字与提示 */
+
+  /* ---------- 界面派生色（暖红毛玻璃体系） ---------- */
+  --ui-chip-hover: rgba(92, 36, 40, 0.86);
+  --ui-modal-bg: linear-gradient(170deg, rgba(72, 27, 34, 0.94), rgba(34, 14, 20, 0.95));
+  --ui-mode-card-bg: linear-gradient(170deg, rgba(78, 29, 35, 0.92), rgba(40, 16, 22, 0.92));
+  --ui-pop-bg: rgba(54, 21, 28, 0.97);
+  --ui-toast-bg: rgba(54, 21, 28, 0.95);
+  --ui-field-bg: rgba(255, 235, 205, 0.08);
+  --ui-field-border: rgba(255, 220, 180, 0.16);
+  --ui-loader-flake: #ffc987;
+}
+
+/* 新年模式的标题光晕：跟随 --ny-glow，比圣诞夜更暖一些（圣诞夜保持 style.css 原样） */
+:root[data-ny-mode="festive"] #treeTitle {
+  text-shadow: 0 2px 20px rgba(255, 201, 135, 0.55), 0 1px 0 rgba(26, 10, 16, 0.45);
+}

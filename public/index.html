@@ -6,13 +6,14 @@
 <title>圣诞树</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
 <link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/theme.css">
 </head>
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
 
 <header id="topbar">
-  <h1 id="treeTitle">圣诞树</h1>
+  <h1 id="treeTitle">小星的新年祝福墙</h1>
   <p id="treeSub">挂上你的祝福 ✨</p>
 </header>
 
@@ -28,6 +29,8 @@
 </div>
 <button id="btnHome" class="chip home-chip" style="display:none" title="回到主树">🌲</button>
 <button id="btnPoster" class="chip poster-chip" title="生成宣传海报">🎫</button>
+<!-- 主题切换：文字/悬浮提示由 main.js 按当前模式改（festive ⇄ tree），初始值按 festive 模式 -->
+<button id="btnTheme" class="chip theme-chip" title="切换回圣诞树">🎄 圣诞树</button>
 <div id="islandTip"></div>
 <div id="onlyHangBar" style="display:none">📎 这棵树只接受祝福挂载，完整祝福请前往 <a id="onlyHangLink" target="_blank" rel="noopener">查看页面</a> 查看</div>
 
@@ -72,9 +75,9 @@
     <button class="close" id="blessClose">✕</button>
     <h2>挑一张卡片 💌</h2>
     <div class="card-row">
-      <button class="card-pick" data-type="santa"><canvas></canvas><span>圣诞老人</span></button>
-      <button class="card-pick" data-type="bell"><canvas></canvas><span>小红铃铛</span></button>
-      <button class="card-pick" data-type="card"><canvas></canvas><span>温暖贺卡</span></button>
+      <button class="card-pick" data-type="lantern"><canvas></canvas><span>灯笼牌</span></button>
+      <button class="card-pick" data-type="fu"><canvas></canvas><span>福牌</span></button>
+      <button class="card-pick" data-type="letter"><canvas></canvas><span>心愿笺</span></button>
     </div>
 
     <h2>写点什么 🖊️</h2>
@@ -125,7 +128,7 @@
 <div id="mapModal" class="overlay">
   <div class="modal map-box">
     <button class="close" id="mapClose">✕</button>
-    <h2>圣诞树群岛 🗺️</h2>
+    <h2 id="mapTitle">圣诞树群岛 🗺️</h2>
     <p class="map-sub" id="mapSub"></p>
     <div class="map-board" id="mapBoard"></div>
     <button id="btnApply" class="map-apply" style="display:none">🌱 申请我的圣诞树</button>
@@ -136,8 +139,8 @@
 <div id="applyModal" class="overlay">
   <div class="modal apply-box">
     <button class="close" id="applyClose">✕</button>
-    <h2>申请我的圣诞树 🌱</h2>
-    <p class="apply-sub">填写以下信息，树主人审核通过后，你就会拥有一棵自己的圣诞树，并获得专属管理链接和密码。</p>
+    <h2 id="applyTitle">申请我的圣诞树 🌱</h2>
+    <p class="apply-sub" id="applySub">填写以下信息，树主人审核通过后，你就会拥有一棵自己的圣诞树，并获得专属管理链接和密码。</p>
     <div class="form-line"><label>你的名字</label><input id="applyName" maxlength="20" placeholder="怎么称呼你"></div>
     <div class="form-line"><label>联系方式</label><input id="applyContact" maxlength="60" placeholder="邮箱或手机号（用于通知审核结果）"></div>
     <div class="form-line"><label>申请理由</label><textarea id="applyReason" maxlength="300" style="height:80px" placeholder="想把这棵树用在哪里？"></textarea></div>
@@ -149,6 +152,7 @@
 <div id="detailModal" class="overlay">
   <div class="modal detail-box">
     <button class="close" id="detailClose">✕</button>
+    <p id="detailSub"></p>
     <canvas id="detailCard"></canvas>
     <p id="detailText"></p>
     <div class="detail-sign">

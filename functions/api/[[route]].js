@@ -256,7 +256,8 @@ export async function onRequest(context) {
       if (!s.enabled) return err("activity_disabled", 403);
       const body = await request.json().catch(() => null);
       if (!body) return err("bad_request");
-      const type = ["santa", "bell", "card"].includes(body.type) ? body.type : null;
+      // 挂件类型白名单：santa/bell/card 为历史数据，lantern/fu/letter 为元旦三挂件
+      const type = ["santa", "bell", "card", "lantern", "fu", "letter"].includes(body.type) ? body.type : null;
       const text = cleanText(body.text, 120);
       const nickname = cleanText(body.nickname, 16);
       let avatar = typeof body.avatar === "string" && body.avatar.length <= 24 ? body.avatar : "⛄";
@@ -348,7 +349,8 @@ export async function onRequest(context) {
         if (!tree.enabled) return err("activity_disabled", 403);
         const body = await request.json().catch(() => null);
         if (!body) return err("bad_request");
-        const type = ["santa", "bell", "card"].includes(body.type) ? body.type : null;
+        // 挂件类型白名单：santa/bell/card 为历史数据，lantern/fu/letter 为元旦三挂件
+      const type = ["santa", "bell", "card", "lantern", "fu", "letter"].includes(body.type) ? body.type : null;
         const text = cleanText(body.text, 120);
         const nickname = cleanText(body.nickname, 16);
         let avatar = typeof body.avatar === "string" && body.avatar.length <= 24 ? body.avatar : "⛄";

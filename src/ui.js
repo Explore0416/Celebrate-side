@@ -1,8 +1,17 @@
-// 页面 UI v2：修复卡片选择、统一预览、头像上传、Emoji/表情包/问题
-import { EMOJIS, STICKERS, QUESTIONS, AVATARS, AVATAR_BG } from "./data.js";
-import { paintSanta, paintGreet, paintBellTile, loadAvatarImage } from "./scene/cards.js";
+// 页面 UI v3：元旦挂件选择、统一瓦片预览、头像上传、Emoji/表情包/新年提问
+import { EMOJIS, STICKERS, QUESTIONS, AVATARS, AVATAR_BG, CARD_TYPES, TREE_CARD_TYPES } from "./data.js";
+import {
+  paintLanternTile, paintFuTile, paintLetterTile,
+  paintSantaClassic, paintGreetClassic, paintBellTileClassic,
+  loadAvatarImage,
+} from "./scene/cards.js";
+import { THEME, COPY } from "./theme.js";
 
 const $ = (s) => document.querySelector(s);
+
+/* 选择页挂件清单：festive 用元旦三挂件，tree 用经典圣诞三挂件（index.html 静态瓦片在初始化时按清单重写） */
+const PICK_LIST = THEME.isFestive ? CARD_TYPES : TREE_CARD_TYPES;
+const DEFAULT_TYPE = (PICK_LIST[0] && PICK_LIST[0].id) || "lantern";
 
 /* ---------- Toast ---------- */
 let toastTimer = null;
@@ -14,29 +23,57 @@ export function toast(msg, ms = 2600) {
   toastTimer = setTimeout(() => el.classList.remove("show"), ms);
 }
 
+/* ---------- 挂件瓦片画师映射 ----------
+ * 按挂件自身类型取画师：元旦三挂件（lantern/fu/letter）用新画师，圣诞经典挂件（santa/bell/card）
+ * 用 Classic 画师——历史祝福在两种模式下都按原样渲染。
+ * 虚拟坐标：元旦牌类 512×512（4:5 竖框里垂直居中），其余 512×640（满框）。 */
+const ART_FESTIVE = {
+  lantern: { paint: paintLanternTile,  w: 512, h: 512 },
+  fu:      { paint: paintFuTile,       w: 512, h: 512 },
+  letter:  { paint: paintLetterTile,   w: 512, h: 640 },
+};
+const ART_TREE = {
+  santa: { paint: paintSantaClassic,    w: 512, h: 640 },
+  bell:  { paint: paintBellTileClassic, w: 512, h: 640 },
+  card:  { paint: paintGreetClassic,    w: 512, h: 640 },
+};
+
+function artOf(type) {
+  if (ART_TREE[type]) return ART_TREE[type];
+  if (ART_FESTIVE[type]) return ART_FESTIVE[type];
+  return THEME.isFestive ? ART_FESTIVE.letter : ART_TREE.card; // 未知类型兜底
+}
+
+/** 把挂件瓦片画进指定画布（选择页 120×150 / 详情 200×250 共用）：按虚拟 512 宽等比缩放，牌类垂直居中 */
+function paintTile(canvas, type, item, avatarImg, boxW, boxH) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = boxW * dpr; canvas.height = boxH * dpr;
+  canvas.style.width = boxW + "px"; canvas.style.height = boxH + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, boxW, boxH);
+  const art = artOf(type);
+  ctx.save();
+  ctx.scale(boxW / 512, boxW / 512);
+  // 牌类 512×512 在 4:5 竖框内垂直居中：(150-120)/2 ÷ (120/512) = 64 虚拟像素（详情框同理）
+  if (art.h === 512) ctx.translate(0, 64);
+  art.paint(ctx, art.w, art.h, item, avatarImg);
+  ctx.restore();
+}
+
 /* ---------- 卡片预览绘制（统一竖版 120x150） ---------- */
 const PREV_W = 120, PREV_H = 150;
 
 function drawPreview(canvas, type) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = PREV_W * dpr; canvas.height = PREV_H * dpr;
-  canvas.style.width = PREV_W + "px"; canvas.style.height = PREV_H + "px";
-  const ctx = canvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-  const sample = { text: "平安喜乐 得偿所愿", nickname: "小雪", hidden: false };
-  const s = PREV_W / 512;
-  if (type === "santa") {
-    ctx.save(); ctx.scale(s, s);
-    paintSanta(ctx, 512, 640, sample); ctx.restore();
-  } else if (type === "card") {
-    ctx.save(); ctx.scale(s, s);
-    paintGreet(ctx, 512, 640, sample); ctx.restore();
-  } else {
-    paintBellTile(ctx, PREV_W, PREV_H, null);
-  }
+  const sample = THEME.isFestive
+    ? { text: "新年快乐 万事顺意", nickname: "小星", hidden: false }
+    : { text: "圣诞快乐 平安喜乐", nickname: "小雪", hidden: false };
+  // 福牌瓦片画的是烫金『福』字 + 头像圆章，不依赖具体祝语：item 传 null 也能画
+  const item = type === "fu" ? null : sample;
+  paintTile(canvas, type, item, null, PREV_W, PREV_H);
 }
 
-/* ---------- 音乐（WebAudio 铃儿响叮当） ---------- */
+/* ---------- 音乐（WebAudio 轻快小铃铛） ---------- */
 class Music {
   constructor() { this.on = false; this.ctx = null; this.timer = null; }
   notes = [
@@ -76,7 +113,7 @@ class Music {
   }
   toggle() {
     this.on = !this.on;
-    if (this.on) { this._play(); toast("🎵 铃儿响叮当~"); }
+    if (this.on) { this._play(); toast("🎵 小铃铛响起来啦~"); }
     else { clearTimeout(this.timer); }
     return this.on;
   }
@@ -84,7 +121,26 @@ class Music {
 export const music = new Music();
 
 /* ---------- 表单状态 ---------- */
-let state = { type: "santa", question: "", avatar: "", hidden: false, uploadDataUrl: null };
+let state = { type: DEFAULT_TYPE, question: "", avatar: "", hidden: false, uploadDataUrl: null };
+
+/* 祝福弹窗文案：按主题分支（festive 新年语气 / tree 圣诞语气；旧骨架里的文案在 buildBlessForm 里统一收口） */
+const BLESS_COPY = THEME.isFestive
+  ? { pickTitle: "挑一个新年挂件 🏮", submit: "挂上祝福墙 🏮" }
+  : { pickTitle: "挑一张圣诞挂件 🎄", submit: "挂上圣诞树 🎄" };
+
+/* 圣诞树的提问（tree 模式用圣诞语气；festive 模式用 data.js 的 10 条新年提问） */
+const TREE_QUESTIONS = [
+  "今年圣诞节，你最想和谁一起过？",
+  "圣诞袜里最想收到什么小礼物？",
+  "你记忆里最暖的一个圣诞节是什么样的？",
+  "平安夜准备许一个什么愿望？",
+  "今年最想对 TA 说的一句圣诞祝福是？",
+  "圣诞树下你最想拆到哪一份惊喜？",
+  "这个冬天，哪件小事让你觉得被治愈了？",
+  "如果可以和圣诞老人要一样东西，你选什么？",
+  "今年你最想感谢的人是谁？",
+  "新的一年，想送给自己一句什么话？",
+];
 
 /* ---------- 初始化 ---------- */
 
@@ -153,7 +209,16 @@ export function initUI(opts) {
 }
 
 function buildPickers() {
-  document.querySelectorAll(".card-pick").forEach((el) => {
+  // index.html 的静态瓦片按当前主题重写：festive 元旦三挂件 / tree 圣诞经典三挂件
+  const nodes = Array.from(document.querySelectorAll(".card-pick"));
+  nodes.forEach((el, i) => {
+    const def = PICK_LIST[i % PICK_LIST.length];
+    el.dataset.type = def.id;
+    const label = el.querySelector("span");
+    if (label) label.textContent = def.label;
+    el.title = def.desc || "";
+  });
+  nodes.forEach((el) => {
     drawPreview(el.querySelector("canvas"), el.dataset.type);
     el.addEventListener("click", () => {
       state.type = el.dataset.type;
@@ -175,8 +240,15 @@ function closeBless() {
 
 function buildBlessForm(opts) {
   state.avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
-  state.type = "santa";
+  state.type = DEFAULT_TYPE;
   state.uploadDataUrl = null;
+
+  // 弹窗静态文案换成年味语气（挂件标题 / 提交按钮）
+  const blessModal = $("#blessModal");
+  const pickTitle = blessModal && blessModal.querySelector("h2");
+  if (pickTitle) pickTitle.textContent = BLESS_COPY.pickTitle;
+  const submitBtn = $("#blessSubmit");
+  if (submitBtn) submitBtn.textContent = BLESS_COPY.submit;
 
   // Emoji 面板
   const emojiGrid = $("#emojiPanel");
@@ -194,9 +266,9 @@ function buildBlessForm(opts) {
     b.addEventListener("click", () => insertAtCursor($("#blessText"), " " + s + " "));
     stList.appendChild(b);
   });
-  // 温馨问题
+  // 温馨问题（按主题：festive 新年提问 / tree 圣诞提问）
   const qRow = $("#questionRow");
-  QUESTIONS.forEach((q) => {
+  (THEME.isFestive ? QUESTIONS : TREE_QUESTIONS).forEach((q) => {
     const b = document.createElement("button");
     b.className = "q-chip"; b.type = "button"; b.textContent = q;
     b.addEventListener("click", () => {
@@ -315,7 +387,7 @@ function buildBlessForm(opts) {
       toast("出了点小状况，再试一次吧 🙏");
       ok = false;
     } finally {
-      btn.disabled = false; btn.textContent = "挂上树 🎄";
+      btn.disabled = false; btn.textContent = BLESS_COPY.submit;
     }
     if (ok) {
       $("#blessText").value = "";
@@ -339,29 +411,34 @@ function insertAtCursor(el, text) {
 export function openDetail(item, opts = {}) {
   const modal = $("#detailModal");
   const canvas = $("#detailCard");
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = 200, H = 250;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  canvas.style.width = W + "px"; canvas.style.height = H + "px";
-  const ctx = canvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-  const s = W / 512;
 
-  const drawWith = (img) => {
-    ctx.clearRect(0, 0, W, H);
-    ctx.save(); ctx.scale(s, s);
-    if (item.type === "santa") paintSanta(ctx, 512, 640, item, img);
-    else if (item.type === "card") paintGreet(ctx, 512, 640, item, img);
-    else paintBellTile(ctx, 512, 640, item); // 与其余卡面同一虚拟坐标系（ctx 已按 W/512 缩放），否则铃铛只画在画布左上角
-    ctx.restore();
-  };
+  // 祝福墙上的心愿木牌：弹层副题（design.copy：留言挂牌标题『心愿木牌』/ 副题『来看看大家挂在墙上的祝福』）
+  // 注意 CSS 默认 #detailSub{display:none}，显示时须写明确值，style.display="" 会回落到 CSS 的 none
+  const subEl = $("#detailSub");
+  if (subEl) {
+    if (opts.wall) {
+      subEl.textContent = "心愿木牌 · 来看看大家挂在墙上的祝福";
+      subEl.style.display = "block";
+    } else {
+      subEl.style.display = "none";
+      subEl.textContent = "";
+    }
+  }
+
+  // 按挂件类型画对应瓦片：灯笼牌 / 福牌（512×512 居中）、心愿笺（512×640 满框），旧类型自动兼容
+  const drawWith = (img) => paintTile(canvas, item.type, item, img, W, H);
   drawWith(null);
 
   if (item.avatar && item.avatar.startsWith("u_")) {
     loadAvatarImage(item.avatar).then((img) => { if (img) drawWith(img); });
   }
 
-  $("#detailText").textContent = item.text;
+  // 长祝福在弹窗里滚动，不把署名、提问挤出视野
+  const textEl = $("#detailText");
+  textEl.textContent = item.text;
+  textEl.style.maxHeight = "32vh";
+  textEl.style.overflowY = "auto";
   $("#detailNick").textContent = `${item.nickname}`;
   const avEl = $("#detailAvatar");
   if (item.avatar && item.avatar.startsWith("u_")) {
@@ -417,7 +494,7 @@ export function initApply(onSubmitApply) {
     const reason = document.getElementById("applyReason").value.trim();
     if (!name) { toast("写下你的名字吧 🌱"); return; }
     if (!contact) { toast("留个联系方式，方便通知你 📮"); return; }
-    if (!reason) { toast("说说是想把这棵树用在哪里呀 🎄"); return; }
+    if (!reason) { toast(THEME.isFestive ? "说说是想把祝福墙用在哪里呀 🏮" : "说说是想把这棵树用在哪里呀 🎄"); return; }
     const btn = document.getElementById("applySubmit");
     btn.disabled = true; btn.textContent = "投递中…";
     let ok = false;
@@ -463,16 +540,17 @@ export function openMap({ islands, current, canApply }) {
     .filter((it) => it.slug !== meSlug)
     .sort((a, b) => (b.blessings || 0) - (a.blessings || 0) || String(a.title).localeCompare(String(b.title), "zh"));
 
+  const festive = THEME.isFestive;
   const mkNode = ({ title, meta, href, current: isMe, lock }) => {
     const el = document.createElement(href !== undefined ? "button" : "div");
     el.className = "map-node" + (isMe ? " current" : "");
     if (href !== undefined) { el.type = "button"; el.dataset.href = href; }
     const icon = document.createElement("span");
     icon.className = "map-tree";
-    icon.textContent = isMe ? "🌲" : "🎄";
+    icon.textContent = isMe ? (festive ? "🏮" : "🌲") : (festive ? "🧧" : "🎄");
     const name = document.createElement("b");
     name.className = "map-name";
-    name.textContent = title || "圣诞树";
+    name.textContent = title || (festive ? "祝福墙" : "圣诞树");
     const info = document.createElement("small");
     info.className = "map-meta";
     info.textContent = meta;
@@ -488,7 +566,7 @@ export function openMap({ islands, current, canApply }) {
 
   board.innerHTML = "";
   board.appendChild(mkNode({
-    title: (current && current.title) || "你的圣诞树",
+    title: (current && current.title) || (festive ? "我的新年祝福墙" : "你的圣诞树"),
     meta: "你在这里",
     current: true,
   }));
@@ -503,18 +581,23 @@ export function openMap({ islands, current, canApply }) {
   if (!others.length) {
     const empty = document.createElement("p");
     empty.className = "map-empty";
-    empty.innerHTML = "还没有别的圣诞树入驻群岛 🏝️<br>把链接发给朋友，或批准一份申请，他们的树就会出现在这里";
+    empty.innerHTML = festive
+      ? "还没有别的祝福墙入驻群岛 🏝️<br>把链接发给朋友，或批准一份申请，他们的祝福墙就会出现在这里"
+      : "还没有别的圣诞树入驻群岛 🏝️<br>把链接发给朋友，或批准一份申请，他们的树就会出现在这里";
     board.appendChild(empty);
   }
 
   const sub = document.getElementById("mapSub");
   if (sub) {
     sub.textContent = others.length
-      ? `共 ${others.length} 棵别人的树，点一棵就去串门 ✨`
+      ? (festive ? `共 ${others.length} 面别人的祝福墙，点一面就去串门 ✨` : `共 ${others.length} 棵别人的树，点一棵就去串门 ✨`)
       : "群岛还在等第一位客人";
   }
   const applyBtn = document.getElementById("btnApply");
-  if (applyBtn) applyBtn.style.display = canApply ? "" : "none";
+  if (applyBtn) {
+    applyBtn.textContent = (festive ? COPY.festive : COPY.tree).applyBtn;
+    applyBtn.style.display = canApply ? "" : "none";
+  }
   modal.classList.add("show");
 }
 
@@ -523,7 +606,8 @@ export function showIslandTip(island, x = 0, y = 0) {
   const tip = document.getElementById("islandTip");
   if (!tip) return;
   if (!island) { tip.classList.remove("show"); return; }
-  tip.textContent = `🏝️ ${island.title || "圣诞树"} · 点击前往`;
+  const fallback = THEME.isFestive ? "祝福墙" : "圣诞树";
+  tip.textContent = `🏝️ ${island.title || fallback} · 点击前往`;
   const w = tip.offsetWidth || 160;
   tip.style.left = Math.max(8, Math.min(x + 16, innerWidth - w - 12)) + "px";
   tip.style.top = Math.min(y + 18, innerHeight - 52) + "px";
@@ -539,7 +623,9 @@ export function openPoster() {
 function savePoster() {
   const c = document.getElementById("posterCanvas");
   if (!c || !c.width) return;
-  const fname = "圣诞树海报.png";
+  // 保存文件名跟随当前主题（theme.js 会把 festive / tree 写到 <html data-ny-mode>）
+  const festive = document.documentElement.dataset.nyMode === "festive";
+  const fname = (festive ? "新年祝福墙海报" : "圣诞树海报") + ".png";
   const done = () => toast("海报已保存，去相册看看 🎫");
   try {
     if (c.toBlob) {
