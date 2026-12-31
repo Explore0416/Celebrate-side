@@ -109,4 +109,5 @@ jobs:
         run: |
           PURL="https://$PNAME.pages.dev"
           echo "项目: $PNAME" >> "$GITHUB_STEP_SUMMARY"
-          echo "线上地址: https://christmas.lightning-team.top" >> "$GITHUB_STEP_SUMMARY"
+          echo "线上地址: https://celebrate.lightning-team.top" >> "$GITHUB_STEP_SUMMARY"
+          echo "旧域名（自动跳转）: https://christmas.lightning-team.top" >> "$GITHUB_STEP_SUMMARY"

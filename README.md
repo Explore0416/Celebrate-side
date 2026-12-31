@@ -6,6 +6,8 @@
 
 > 纯前端 Three.js 程序化建模（无外部模型资源），Cloudflare Pages Functions + D1 + Secrets 无服务器后端。
 
+> 线上地址：https://celebrate.lightning-team.top （旧域名 https://christmas.lightning-team.top 自动跳转至新域名）
+
 ## ✨ 功能
 
 ### 场景
